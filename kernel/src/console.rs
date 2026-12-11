@@ -129,6 +129,6 @@ pub fn initialize(info:&BootInfo){
  } else {
   crate::serial::write_str("Framebuffer active: VGA mode 13h 320x200x8\n");
  }
- crate::desktop::initialize();clear();set_color(8);
+ crate::desktop::initialize();set_color(8);
 }
 pub fn write_u32(mut value:u32){let mut buffer=[0u8;10];let mut cursor=buffer.len();if value==0{write_byte(b'0');return;}while value>0{cursor-=1;buffer[cursor]=b'0'+(value%10)as u8;value/=10;}for byte in &buffer[cursor..]{write_byte(*byte);}}
