@@ -18,6 +18,7 @@ fn translate(code:u8,shifted:bool,caps:bool)->Option<u8> {
     let german=LAYOUT.load(Ordering::Relaxed)==1;
     if german && code==0x15 { return Some(if shifted^caps {b'Z'}else{b'z'}); }
     if german && code==0x2c { return Some(if shifted^caps {b'Y'}else{b'y'}); }
+    if german { match code { 0x1a=>return Some(if shifted {b'U'}else{b'u'}), 0x27=>return Some(if shifted {b'O'}else{b'o'}), 0x28=>return Some(if shifted {b'A'}else{b'a'}), 0x0c=>return Some(if shifted {b'S'}else{b's'}), _=>{} } }
     let value=match code {
         0x02..=0x0b=>b"1234567890"[(code-2)as usize],
         0x10..=0x19=>b"qwertyuiop"[(code-0x10)as usize],
