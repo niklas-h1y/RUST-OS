@@ -5,6 +5,8 @@
 - [x] Establish a freestanding Rust workspace.
 - [x] Create separate x86_64 and i686 kernel crates.
 - [x] Define kernel entry symbols and serial diagnostics.
+- [x] Add an 80x25 VGA text console for the legacy PC display path.
+- [x] Add polling PS/2 keyboard input and a first command shell (`help`, `about`, `version`, `clear`, `info`).
 - [x] Provide panic handlers and safe halt loops.
 - [x] Build custom Rust UEFI applications for x86_64 and IA32.
 - [x] Add separate 64-bit and 32-bit CI workflows.
