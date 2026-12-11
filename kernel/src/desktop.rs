@@ -101,7 +101,7 @@ fn draw_window(){
   TERMINAL=>{
    console::draw_text_at(x+16,y+36,"RUST-OS KERNEL SHELL",11);
    console::draw_text_at(x+16,y+49,"Type help to see available commands.",8);
-   console::fill_rect(x+10,y+65,w-20,h-76,15);
+   console::set_terminal_area(x+12,y+65,(w-24)/8,(h-76)/8);
    console::set_color(11);console::write_str("rustos");console::set_color(8);console::write_str("> ");
   },
   _=>{
@@ -131,8 +131,8 @@ fn click(x:usize,y:usize){
  }
  let(wx,wy,maximized)=unsafe{(WINDOW_X,WINDOW_Y,MAXIMIZED)};
  if (wx+WINDOW_W-21..wx+WINDOW_W-7).contains(&x)&&(wy+4..wy+20).contains(&y){desktop();return;}
- if (wx+WINDOW_W-53..wx+WINDOW_W-39).contains(&x)&&(wy+4..wy+20).contains(&y){unsafe{MAXIMIZED=!maximized;WINDOW_X=if maximized{20}else{4};WINDOW_Y=if maximized{30}else{20};}draw_window();return;}
- if (wx+WINDOW_W-37..wx+WINDOW_W-23).contains(&x)&&(wy+4..wy+20).contains(&y){desktop();return;}
+ if (wx+WINDOW_W-37..wx+WINDOW_W-23).contains(&x)&&(wy+4..wy+20).contains(&y){unsafe{MAXIMIZED=!maximized;WINDOW_X=if maximized{20}else{4};WINDOW_Y=if maximized{30}else{20};}draw_window();return;}
+ if (wx+WINDOW_W-53..wx+WINDOW_W-39).contains(&x)&&(wy+4..wy+20).contains(&y){desktop();return;}
  if !maximized&&(wx..wx+WINDOW_W).contains(&x)&&(wy..wy+25).contains(&y){
   let now=crate::interrupts::ticks();
   let twice=unsafe{LAST_TITLE_POS==(x,y)&&now.wrapping_sub(LAST_TITLE_CLICK)<=35};
