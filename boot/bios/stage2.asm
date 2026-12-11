@@ -170,9 +170,10 @@ protected_mode:
     mov dword [0x5008], 1
     mov dword [0x500C], 40
     cmp byte [video_mode], 1
-    jne .bootinfo_ready
+    jne .bootinfo_version_set
     mov dword [0x5008], 2
     mov dword [0x500C], 72
+.bootinfo_version_set:
     mov dword [0x5010], 0x5100
     mov dword [0x5014], 0
     movzx eax, word [e820_count]
