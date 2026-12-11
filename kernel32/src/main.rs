@@ -494,6 +494,10 @@ fn shell() -> ! {
                         console_write(rust_os_app_model::PROGRAMS_DIR); console_write("\n");
                         console_write(rust_os_app_model::DESKTOP_DIR); console_write("\n");
                         console_write(rust_os_app_model::DOWNLOADS_DIR); console_write("\n");
+                        serial_write("Application directories: ");
+                        serial_write(rust_os_app_model::PROGRAMS_DIR); serial_write(" ");
+                        serial_write(rust_os_app_model::DESKTOP_DIR); serial_write(" ");
+                        serial_write(rust_os_app_model::DOWNLOADS_DIR); serial_write("\n");
                     }
                     else if &line[..len] == b"pci" {
                         console_write("PCI devices detected: ");
