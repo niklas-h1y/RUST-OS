@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "kernel32/**"
+      - "bootloader/**"
       - ".github/workflows/build-32bit.yml"
       - "Cargo.toml"
       - "rust-toolchain.toml"
@@ -13,6 +14,7 @@ on:
     branches: [main]
     paths:
       - "kernel32/**"
+      - "bootloader/**"
       - ".github/workflows/build-32bit.yml"
       - "Cargo.toml"
       - "rust-toolchain.toml"
@@ -23,25 +25,60 @@ permissions:
   contents: read
 
 concurrency:
-  group: rust-os-32bit-\${{ github.ref }}
+  group: rust-os-32bit-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build-32bit:
-    name: Build independent i686 kernel
+    name: Build i686 kernel, UEFI loader and ISO
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: i686-unknown-linux-gnu
-      - name: Build 32-bit kernel ELF
+          targets: i686-unknown-linux-gnu,i686-unknown-uefi
+      - name: Install ISO tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xorriso mtools dosfstools
+      - name: Build 32-bit kernel
         run: cargo build --release --target i686-unknown-linux-gnu -p rust-os-kernel32
-      - name: Upload 32-bit kernel
+      - name: Build Rust IA32 UEFI bootloader
+        run: cargo build --release --target i686-unknown-uefi -p rust-os-bootloader --bin BOOTIA32
+      - name: Package IA32 UEFI ISO
+        shell: bash
+        run: |
+          set -euo pipefail
+          EFI_BIN="$(find target/i686-unknown-uefi/release -maxdepth 1 -type f -iname 'BOOTIA32.efi' -print -quit)"
+          test -n "$EFI_BIN"
+          mkdir -p dist/iso32/EFI/BOOT
+          cp "$EFI_BIN" dist/iso32/EFI/BOOT/BOOTIA32.EFI
+          truncate -s 16M dist/iso32/EFI/efiboot.img
+          mformat -i dist/iso32/EFI/efiboot.img -F ::
+          mmd -i dist/iso32/EFI/efiboot.img ::/EFI
+          mmd -i dist/iso32/EFI/efiboot.img ::/EFI/BOOT
+          mcopy -i dist/iso32/EFI/efiboot.img dist/iso32/EFI/BOOT/BOOTIA32.EFI ::/EFI/BOOT/BOOTIA32.EFI
+          xorriso -as mkisofs -R -J -V RUSTOS32 -o dist/rust-os-i686.iso \\
+            -eltorito-alt-boot -e EFI/efiboot.img -no-emul-boot dist/iso32
+      - name: Upload 32-bit kernel ELF
         uses: actions/upload-artifact@v4
         with:
           name: rust-os-32bit-kernel-elf
           path: target/i686-unknown-linux-gnu/release/rust-os-kernel32
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload IA32 UEFI bootloader
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-os-ia32-uefi-bootloader
+          path: target/i686-unknown-uefi/release/BOOTIA32.efi
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload 32-bit UEFI ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-os-i686-iso
+          path: dist/rust-os-i686.iso
           if-no-files-found: error
           retention-days: 14
