@@ -287,6 +287,23 @@ impl core::fmt::Write for SerialWriter {
     fn write_str(&mut self,text:&str)->core::fmt::Result {serial::write_str(text);Ok(())}
 }
 
+
+/// Freestanding memory-copy primitive required by LLVM's freestanding lowering.
+#[no_mangle]
+pub unsafe extern "C" fn memcpy(
+    destination: *mut core::ffi::c_void,
+    source: *const core::ffi::c_void,
+    count: usize,
+) -> *mut core::ffi::c_void {
+    let dst = destination.cast::<u8>();
+    let src = source.cast::<u8>();
+    for index in 0..count {
+        let byte = unsafe { core::ptr::read_volatile(src.add(index)) };
+        unsafe { core::ptr::write_volatile(dst.add(index), byte); }
+    }
+    destination
+}
+
 #[panic_handler]
 fn panic(info:&PanicInfo<'_>)->! {
     serial::log_error("RUST-OS kernel panic");
