@@ -149,9 +149,9 @@ jobs:
           grep -F "[INFO] PCI storage controller detected" dist/qemu-i686-serial.log
           grep -F "PCI discovery complete; devices found:" dist/qemu-i686-serial.log
           grep -F "PCI devices detected:" dist/qemu-i686-serial.log
-          grep -F "Commands: help, about, version, ticks, pci, clear, layout, apps, fault"
+          grep -F "Commands: help, about, version, ticks, pci, clear, layout, apps, fault" dist/qemu-i686-serial.log
           grep -F "/Users/User/Desktop" dist/qemu-i686-serial.log
-          grep -F "/Users/User/Downloads" dist/qemu-i686-serial.log dist/qemu-i686-serial.log
+          grep -F "/Users/User/Downloads" dist/qemu-i686-serial.log
           grep -F "Keyboard layout set to German (ASCII transliteration)." dist/qemu-i686-serial.log
           grep -F "Keyboard layout: German (ASCII transliteration)" dist/qemu-i686-serial.log
           grep -F "[FATAL] CPU exception vector=0x0000000E" dist/qemu-i686-serial.log
