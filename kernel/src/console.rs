@@ -90,7 +90,16 @@ fn scroll(){
  let bytes=bpp/8;let row_bytes=TEXT_COLUMNS*8*scale*bytes;
  let start_x=ox+TEXT_X*scale;let start_y=oy+TEXT_Y*scale;
  let rows=(TEXT_ROWS*8-8)*scale;
- for row in 0..rows{unsafe{let src=(FB_BASE as *mut u8).add((start_y+row+8*scale)*pitch+start_x*bytes);let dst=(FB_BASE as *mut u8).add((start_y+row)*pitch+start_x*bytes);core::ptr::copy(src,dst,row_bytes);}}
+ for row in 0..rows{
+  let src=unsafe{(FB_BASE as *const u8).add((start_y+row+8*scale)*pitch+start_x*bytes)};
+  let dst=unsafe{(FB_BASE as *mut u8).add((start_y+row)*pitch+start_x*bytes)};
+  // Framebuffers are device memory: copy through volatile byte accesses
+  // rather than allowing LLVM to turn the scroll into a vectorized memcpy.
+  for offset in 0..row_bytes{
+   let value=unsafe{read_volatile(src.add(offset))};
+   unsafe{write_volatile(dst.add(offset),value);}
+  }
+ }
  fill_rect(TEXT_X,TEXT_Y+(TEXT_ROWS-1)*8,TEXT_COLUMNS*8,8,1);
  unsafe{ROW=TEXT_ROWS-1;}
 }
