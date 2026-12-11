@@ -74,7 +74,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          set -euo pipefail
           rm -f dist/qemu-monitor.sock
           set +e
           timeout 12s qemu-system-x86_64 -machine pc -m 256M -cdrom dist/rust-os-x86_64.iso -boot d -display none -serial file:dist/qemu-serial.log -monitor unix:dist/qemu-monitor.sock,server,nowait -no-reboot -no-shutdown &
@@ -103,7 +102,7 @@ jobs:
           s.connect(monitor)
           time.sleep(0.2)
           for key in ["h", "e", "l", "p", "ret"]:
-              s.sendall(("sendkey " + key + "\\n").encode())
+              s.sendall(("sendkey " + key + chr(10)).encode())
               time.sleep(0.15)
           time.sleep(0.5)
           s.close()
