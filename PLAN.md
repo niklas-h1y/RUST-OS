@@ -76,7 +76,8 @@ runtime tests pass.
 - [x] Add Caps Lock translation and safely discard unsupported E0 extended-key sequences.
 - [ ] Add selectable keyboard layouts and broader extended-key support.
 - [x] Emit saved CPU registers on fatal x86_64 exceptions; include CR2 for page faults.
-- [ ] Validate the equivalent saved-register dump on i686.- [ ] Add structured log levels and a richer panic screen.
+- [ ] Validate the equivalent saved-register dump on i686.
+- [ ] Add structured log levels and a richer panic screen.
 
 ### Hardware and persistence
 - [x] Enumerate PCI buses and multifunction devices in both kernels; expose i686 inventory in the shell.
@@ -88,8 +89,9 @@ runtime tests pass.
 The x86_64 physical allocator manages page frames below 1 GiB, matching the BIOS
 identity map. It supports contiguous page runs and records allocator ownership;
 the global allocator accepts requests larger than one page. Small allocations
-still consume a whole page, and allocator locking is not yet safe for use from
-interrupt context. The i686 kernel has its own independent PCI and keyboard
+still consume a whole page. The x86_64 allocator spin locks now disable local
+interrupts while held and restore the caller's prior interrupt state; multi-core
+stress testing and sub-page reuse remain future work. The i686 kernel has its own independent PCI and keyboard
 implementation; its memory-management work must be tracked and tested
 separately. UEFI bootloader-to-kernel handoff is not yet complete.
 
