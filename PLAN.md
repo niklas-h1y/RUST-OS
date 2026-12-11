@@ -119,7 +119,7 @@ keyboard input, PCI enumeration and interactive shell. The i686 exception regist
 and validated by a deliberate unmapped-write test in QEMU CI. UEFI
 bootloader-to-kernel handoff is not yet complete.
 
-## Phase 3 — Native user environment — DESIGN STARTED; IMPLEMENTATION NOT STARTED
+## Phase 3 — Native user environment — ABI FOUNDATION IMPLEMENTED; USER MODE NOT STARTED
 
 - [x] Record the process, privilege, executable-loading and syscall architecture in [docs/PROCESS_ABI.md](docs/PROCESS_ABI.md).
 - [x] Define shared syscall numbers, error values and overflow-safe user-range checks in the no_std `process-abi` crate; link it into both kernels and test it in CI.
