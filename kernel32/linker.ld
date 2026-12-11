@@ -12,6 +12,11 @@ SECTIONS
   .text ALIGN(4K) : { KEEP(*(.text._start)) *(.text .text.*) } :text
   .rodata ALIGN(4K) : { *(.rodata .rodata.*) } :text
   .data ALIGN(4K) : { *(.data .data.*) } :data
-  .bss ALIGN(4K) : { *(COMMON) *(.bss .bss.*) } :data
+  .bss ALIGN(4K) : {
+    __bss_start = .;
+    *(COMMON)
+    *(.bss .bss.*)
+    __bss_end = .;
+  } :data
   /DISCARD/ : { *(.eh_frame .eh_frame.*) *(.comment) *(.note .note.*) }
 }
