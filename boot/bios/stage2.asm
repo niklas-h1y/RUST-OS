@@ -21,6 +21,8 @@ real_mode_start:
     ; Prefer VBE 1024x768x24 with a linear framebuffer. Keep mode 13h
     ; as a compatibility fallback for firmware without the requested mode.
     sti
+    xor ax, ax
+    mov es, ax
     mov ax, 0x4F01
     mov cx, 0x0118
     mov di, 0x6000
