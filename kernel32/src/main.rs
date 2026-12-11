@@ -6,7 +6,11 @@ use core::panic::PanicInfo;
 use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering};
 
 mod memory;
+mod heap;
 mod vm;
+
+#[global_allocator]
+static GLOBAL_ALLOCATOR: heap::PageHeap = heap::PageHeap;
 
 const COM1: u16 = 0x3F8;
 const VGA_BUFFER: *mut u16 = 0xB8000 as *mut u16;
@@ -625,7 +629,12 @@ pub extern "C" fn _start(boot_info_address: u32) -> ! {
         serial_write("FATAL: i686 physical allocator stress tests failed.\n");
         halt();
     }
-    serial_write("i686 physical allocator alignment/exhaustion/reuse/invalid-free tests: OK\n");
+    serial_write("i686 physical allocator multi-page/alignment/invalid-free tests: OK\n");
+    if !unsafe { heap::run_stress_tests(&GLOBAL_ALLOCATOR) } {
+        serial_write("FATAL: i686 slab/heap allocator stress tests failed.\n");
+        halt();
+    }
+    serial_write("i686 slab allocator alignment/exhaustion/reuse/invalid-free tests: OK\n");
 
     unsafe { vm::initialize(); }
     if !unsafe { vm::run_stress_test() } {
