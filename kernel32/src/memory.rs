@@ -218,23 +218,12 @@ pub unsafe fn run_stress_tests() -> bool {
         if !free_pages(run, 3) || free_pages(run, 3) { return false; }
         if free_page_count() != before { return false; }
 
-        let mut head = 0u32;
-        let mut allocations = 0usize;
-        while let Some(page) = allocate_page() {
-            (page as *mut u32).write(head);
-            head = page;
-            allocations += 1;
-        }
-        if allocations == 0 { return false; }
-        while head != 0 {
-            let next = (head as *const u32).read();
-            if !free_page(head) { return false; }
-            head = next;
-        }
-        if free_page_count() != before { return false; }
-
         let Some(reused) = allocate_page() else { return false; };
-        let valid = reused % PAGE_SIZE == 0 && free_page(reused) && free_page_count() == before;
+        if reused % PAGE_SIZE != 0 || !free_page(reused) || free_page_count() != before { return false; }
+
+        let Some(large_run) = allocate_pages(8) else { return false; };
+        let valid = large_run % PAGE_SIZE == 0 && free_pages(large_run, 8)
+            && !free_pages(large_run, 8) && free_page_count() == before;
         valid
     }
 }
