@@ -74,22 +74,22 @@ unsafe fn inb(port:u16)->u8 {
 }
 
 unsafe fn install_gdt() {
-    let ring0_top = core::ptr::addr_of!(RING0_STACK.0) as u64 + 4096;
-    let double_fault_top = core::ptr::addr_of!(DOUBLE_FAULT_STACK.0) as u64 + 4096;
+    let ring0_top = unsafe { core::ptr::addr_of!(RING0_STACK.0) as u64 + 4096 };
+    let double_fault_top = unsafe { core::ptr::addr_of!(DOUBLE_FAULT_STACK.0) as u64 + 4096 };
     let tss = TaskStateSegment {
         reserved0:0, rsp:[ring0_top,0,0], reserved1:0,
         ist:[double_fault_top,0,0,0,0,0,0], reserved2:0,
         reserved3:0, iomap_base:core::mem::size_of::<TaskStateSegment>() as u16,
     };
     unsafe { core::ptr::addr_of_mut!(TSS.0).write(tss); }
-    let base = core::ptr::addr_of!(TSS.0) as u64;
+    let base = unsafe { core::ptr::addr_of!(TSS.0) as u64 };
     let limit = (core::mem::size_of::<TaskStateSegment>() - 1) as u64;
     let tss_low = (limit & 0xffff)
         | ((base & 0x00ff_ffff) << 16)
         | (0x89u64 << 40)
         | ((limit & 0x000f_0000) << 32)
         | ((base & 0xff00_0000) << 32);
-    let gdt = core::ptr::addr_of_mut!(GDT).cast::<u64>();
+    let gdt = unsafe { core::ptr::addr_of_mut!(GDT).cast::<u64>() };
     unsafe {
         gdt.add(0).write(0);
         gdt.add(1).write(0x00af_9a00_0000_ffff);
