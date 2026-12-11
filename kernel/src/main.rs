@@ -2,53 +2,142 @@
 #![no_main]
 #![deny(unsafe_op_in_unsafe_fn)]
 
-//! RUST-OS kernel: the first freestanding x86_64 foundation.
-//!
-//! The initial milestone deliberately keeps the hardware surface small:
-//! establish a predictable entry point, initialize serial diagnostics,
-//! and stop safely. A Rust-native boot stage will provide this entry point
-//! in a later milestone.
+//! RUST-OS x86_64 kernel foundation and first interactive text shell.
+//! This entry expects a future bootloader to establish long mode, a stack,
+//! and a usable VGA-compatible text mode before transferring control.
 
+mod console;
+mod keyboard;
 mod serial;
 
 use core::panic::PanicInfo;
 
-/// Kernel entry point.
-///
-/// The future RUST-OS boot stage will transfer control here after setting up
-/// the CPU execution environment and a valid stack.
+const VERSION: &str = "0.1.0";
+const LINE_CAPACITY: usize = 64;
+
+fn banner() {
+    console::initialize();
+    console::set_color(0x0b);
+    console::write_line("  ____  _   _ ____ _____       ___  ____");
+    console::write_line(" |  _ \\| | | / ___|_   _|     / _ \\ / ___|");
+    console::write_line(" | |_) | | | \\___ \\| |_____ | | | \\___ \\");
+    console::write_line(" |  _ <| |_| |___) || |_____| | |_| |___) |");
+    console::write_line(" |_| \\_\\__,_|____/ |_|      \\___/|____/");
+    console::set_color(0x0f);
+    console::write_line("");
+    console::write_line("RUST-OS kernel is alive.");
+    console::write_line("Legacy VGA text console + polling PS/2 keyboard.");
+    console::write_line("Type 'help' to see available commands.");
+    console::write_line("");
+}
+
+fn prompt() {
+    console::set_color(0x0a);
+    console::write_str("rustos");
+    console::set_color(0x0f);
+    console::write_str("> ");
+}
+
+fn execute(line: &[u8]) {
+    let command = core::str::from_utf8(line).unwrap_or("");
+    match command {
+        "" => {}
+        "help" => {
+            console::write_line("Available commands:");
+            console::write_line("  help     Show this command list");
+            console::write_line("  about    About this operating system");
+            console::write_line("  version  Show kernel version");
+            console::write_line("  clear    Clear the display");
+            console::write_line("  info     Show current kernel features");
+        }
+        "about" => {
+            console::write_line("RUST-OS is an original operating system written in Rust.");
+            console::write_line("A small kernel is being built from the hardware boundary up.");
+        }
+        "version" => {
+            console::write_str("RUST-OS kernel ");
+            console::write_line(VERSION);
+        }
+        "clear" => console::clear(),
+        "info" => {
+            console::write_line("Architecture: x86_64");
+            console::write_line("Execution: freestanding, no_std, ring 0");
+            console::write_line("Console: VGA text mode (80x25)");
+            console::write_line("Input: polling PS/2 set-1 keyboard");
+            console::write_line("Memory manager: not implemented yet");
+            console::write_line("Processes: not implemented yet");
+        }
+        _ => {
+            console::write_str("Unknown command: ");
+            console::write_line(command);
+            console::write_line("Type 'help' for available commands.");
+        }
+    }
+}
+
+fn shell() -> ! {
+    let mut line = [0u8; LINE_CAPACITY];
+    let mut length = 0usize;
+    prompt();
+
+    loop {
+        if let Some(byte) = keyboard::read_char() {
+            match byte {
+                b'\\n' => {
+                    console::write_byte(b'\\n');
+                    execute(&line[..length]);
+                    line = [0; LINE_CAPACITY];
+                    length = 0;
+                    prompt();
+                }
+                0x08 => {
+                    if length > 0 {
+                        length -= 1;
+                        line[length] = 0;
+                        console::write_str("\\x08 \\x08");
+                    }
+                }
+                0x20..=0x7e if length < LINE_CAPACITY => {
+                    line[length] = byte;
+                    length += 1;
+                    console::write_byte(byte);
+                }
+                _ => {}
+            }
+        } else {
+            // Polling is temporary until the IDT and interrupt controller exist.
+            core::hint::spin_loop();
+        }
+    }
+}
+
 #[no_mangle]
 pub extern "C" fn _start() -> ! {
     serial::initialize();
-    serial::write_str("\n");
-    serial::write_str("RUST-OS | kernel 0.1.0\n");
-    serial::write_str("----------------------------------------\n");
-    serial::write_str("Rust x86_64 kernel entry reached.\n");
-    serial::write_str("Boot foundation: online\n");
-    serial::write_str("Next: memory map, exceptions, and interrupts.\n");
-    serial::write_str("\nCPU halted safely.\n");
-
-    loop {
-        // Until an interrupt controller is installed, keep interrupts disabled
-        // and halt instead of spinning and wasting the host CPU.
-        // SAFETY: HLT is valid at this ring-0 kernel entry point.
-        unsafe { core::arch::asm!("cli; hlt", options(nomem, nostack)); }
-    }
+    serial::write_str("\\nRUST-OS | kernel ");
+    serial::write_str(VERSION);
+    serial::write_str("\\nKernel entry reached. Starting text shell.\\n");
+    banner();
+    shell()
 }
 
 #[panic_handler]
 fn panic(info: &PanicInfo<'_>) -> ! {
-    serial::write_str("\n*** RUST-OS KERNEL PANIC ***\n");
+    serial::write_str("\\n*** RUST-OS KERNEL PANIC ***\\n");
+    console::set_color(0x4f);
+    console::write_line("");
+    console::write_line("*** KERNEL PANIC ***");
     if let Some(location) = info.location() {
         serial::write_str("Source: ");
         serial::write_str(location.file());
         serial::write_str(":");
         serial::write_u32(location.line());
-        serial::write_str("\n");
+        serial::write_str("\\n");
+        console::write_str("Source: ");
+        console::write_line(location.file());
     }
     loop {
-        // SAFETY: the panic handler runs in the kernel; halting avoids a
-        // secondary fault or a busy loop while preserving the diagnostic.
+        // SAFETY: panic handling runs in ring 0; halt avoids a busy loop.
         unsafe { core::arch::asm!("cli; hlt", options(nomem, nostack)); }
     }
 }
