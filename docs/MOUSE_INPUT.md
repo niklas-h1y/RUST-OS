@@ -1,10 +1,10 @@
-# PS/2 mouse input
+# PS/2 mouse input and desktop interaction
 
 ## Current implementation
 
-RUST-OS currently uses the legacy 8042 PS/2 auxiliary port and the 8259 PIC
-on both kernel tracks. The x86_64 driver lives in `kernel/src/mouse.rs`;
-the independent i686 implementation lives in `kernel32/src/main.rs`.
+RUST-OS uses the legacy 8042 PS/2 auxiliary port and 8259 PIC on both kernel
+tracks. The x86_64 driver lives in `kernel/src/mouse.rs`; the independent
+i686 implementation lives in `kernel32/src/main.rs`.
 
 - The controller's auxiliary port is enabled and the mouse is placed in
   streaming mode with the PS/2 `F4` command.
@@ -13,18 +13,24 @@ the independent i686 implementation lives in `kernel32/src/main.rs`.
   and master PICs.
 - Packet synchronization uses bit 3 of the first byte. X/Y deltas are
   sign-extended from 8-bit values; packets reporting X/Y overflow are ignored.
-- Pointer coordinates are clamped to the current 320x200 mode-13h display.
+- Pointer coordinates are clamped to the current 320x200 logical desktop.
+  On the x86_64 VBE path and i686 VBE path, logical pixels are scaled into
+  the high-resolution framebuffer.
 - Button state follows the PS/2 convention: bit 0 left, bit 1 right and
   bit 2 middle. Press edges are recorded for the normal shell/desktop loop;
-  launcher hit-testing and drawing do not run inside IRQ context.
-- The Files, Terminal and Settings launchers can be selected with a left
-  click on both architecture tracks. Selection is diagnostic feedback only;
-  application process launching is not implemented.
+  hit-testing and drawing do not run inside IRQ context.
+- Double-clicking Files, Terminal or Settings opens a built-in demonstration
+  window on both architectures. Each window has a visible close (×) control;
+  Escape remains a keyboard fallback.
+- The Files demo has selectable rows. The x86_64 Settings demo supports
+  selecting its built-in color themes.
+- Terminal framebuffer output is hidden while its window is closed. Typing
+  at the desktop opens the terminal as a keyboard-only recovery path.
 
 ## Interrupt and event flow
 
 `PS/2 auxiliary device -> IRQ12 -> PIC vector 44 -> byte decoder -> atomic
-pointer/button state -> desktop polling -> launcher hit-test`
+pointer/button state -> desktop polling -> launcher/window hit-test`
 
 Keep IRQ work bounded. Do not allocate, block, draw graphics, write serial
 messages or invoke application code from the interrupt handler. If future
@@ -37,8 +43,12 @@ pending-button bits with a bounded single-producer/single-consumer event queue.
   pointing devices are not supported.
 - Only the standard three-byte packet format is decoded. Wheel and extra
   buttons are not implemented.
-- The desktop is still a 320x200 VGA mode-13h prototype.
-- Launcher selection does not launch an application.
+- Window dragging, multi-window focus/z-order, and a compositor are not yet
+  implemented.
+- Files, Terminal and Settings are kernel-rendered demonstration panels, not
+  independent processes or native applications. The Files panel does not yet
+  expose the RAM filesystem as a full interactive file manager.
+- The i686 Settings panel remains a visual placeholder.
 - Runtime behavior must be validated independently on x86_64 and i686 QEMU
   and, ultimately, on physical PS/2-compatible hardware. A successful build
   alone does not establish hardware support.
