@@ -103,7 +103,7 @@ jobs:
           s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
           s.connect(monitor)
           time.sleep(0.2)
-          for key in ["h", "e", "l", "p", "ret"]:
+          for key in ["h", "e", "l", "p", "ret", "l", "a", "y", "o", "u", "t", "space", "d", "e", "ret", "l", "a", "y", "o", "u", "t", "ret"]:
               s.sendall(("sendkey " + key + chr(10)).encode())
               time.sleep(0.15)
           time.sleep(0.5)
@@ -129,6 +129,8 @@ jobs:
           grep -F "PIT timer interrupt: OK" dist/qemu-serial.log
           grep -F "Interactive shell ready." dist/qemu-serial.log
           grep -F "Shell command: help" dist/qemu-serial.log
+          grep -F "Shell command: layout de" dist/qemu-serial.log
+          grep -F "Shell command: layout" dist/qemu-serial.log
       - name: Upload kernel ELF
         uses: actions/upload-artifact@v4
         with:
