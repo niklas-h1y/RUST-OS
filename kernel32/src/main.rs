@@ -3,7 +3,7 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 use core::panic::PanicInfo;
-use core::sync::atomic::{AtomicU32, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering};
 
 const COM1: u16 = 0x3F8;
 const VGA_BUFFER: *mut u16 = 0xB8000 as *mut u16;
@@ -19,6 +19,14 @@ const PIT_CHANNEL0: u16 = 0x40;
 const PIT_HZ: u32 = 100;
 
 static TICKS: AtomicU32 = AtomicU32::new(0);
+static KEY_HEAD: AtomicU8 = AtomicU8::new(0);
+static KEY_TAIL: AtomicU8 = AtomicU8::new(0);
+static mut KEY_QUEUE: [u8; 128] = [0; 128];
+static KEY_SHIFT: AtomicBool = AtomicBool::new(false);
+static KEY_CAPS: AtomicBool = AtomicBool::new(false);
+static KEY_EXTENDED: AtomicBool = AtomicBool::new(false);
+static mut VGA_ROW: usize = 0;
+static mut VGA_COLUMN: usize = 0;
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
@@ -147,6 +155,118 @@ fn display(text: &str, row: usize, color: u8) {
     serial_write(text);
 }
 
+
+fn console_put(byte: u8) {
+    unsafe {
+        match byte {
+            10 => { VGA_COLUMN = 0; VGA_ROW += 1; }
+            8 => { if VGA_COLUMN > 0 { VGA_COLUMN -= 1; core::ptr::write_volatile(VGA_BUFFER.add(VGA_ROW * VGA_WIDTH + VGA_COLUMN), 0x0720); } }
+            32..=126 => {
+                if VGA_COLUMN >= VGA_WIDTH { VGA_COLUMN = 0; VGA_ROW += 1; }
+                if VGA_ROW >= VGA_HEIGHT {
+                    for row in 1..VGA_HEIGHT { for col in 0..VGA_WIDTH {
+                        let v = core::ptr::read_volatile(VGA_BUFFER.add(row * VGA_WIDTH + col));
+                        core::ptr::write_volatile(VGA_BUFFER.add((row - 1) * VGA_WIDTH + col), v);
+                    }}
+                    for col in 0..VGA_WIDTH { core::ptr::write_volatile(VGA_BUFFER.add((VGA_HEIGHT - 1) * VGA_WIDTH + col), 0x0720); }
+                    VGA_ROW = VGA_HEIGHT - 1;
+                }
+                core::ptr::write_volatile(VGA_BUFFER.add(VGA_ROW * VGA_WIDTH + VGA_COLUMN), 0x0700 | byte as u16);
+                VGA_COLUMN += 1;
+            }
+            _ => {}
+        }
+    }
+    if byte == 10 { serial_byte(13); }
+    serial_byte(byte);
+}
+fn console_write(s: &str) { for b in s.bytes() { console_put(b); } }
+fn key_enqueue(b: u8) {
+    let h = KEY_HEAD.load(Ordering::Relaxed);
+    let n = h.wrapping_add(1) & 0x7F;
+    if n != KEY_TAIL.load(Ordering::Acquire) {
+        unsafe { core::ptr::write_volatile(core::ptr::addr_of_mut!(KEY_QUEUE).cast::<u8>().add(h as usize), b); }
+        KEY_HEAD.store(n, Ordering::Release);
+    }
+}
+fn key_dequeue() -> Option<u8> {
+    let t = KEY_TAIL.load(Ordering::Relaxed);
+    if t == KEY_HEAD.load(Ordering::Acquire) { return None; }
+    let b = unsafe { core::ptr::read_volatile(core::ptr::addr_of!(KEY_QUEUE).cast::<u8>().add(t as usize)) };
+    KEY_TAIL.store(t.wrapping_add(1) & 0x7F, Ordering::Release);
+    Some(b)
+}
+fn keyboard_scancode(sc: u8) {
+    if sc == 0xE0 { KEY_EXTENDED.store(true, Ordering::Relaxed); return; }
+    if KEY_EXTENDED.swap(false, Ordering::Relaxed) { return; }
+    match sc {
+        0x2A | 0x36 => { KEY_SHIFT.store(true, Ordering::Relaxed); return; }
+        0xAA | 0xB6 => { KEY_SHIFT.store(false, Ordering::Relaxed); return; }
+        0x3A => { KEY_CAPS.store(!KEY_CAPS.load(Ordering::Relaxed), Ordering::Relaxed); return; }
+        _ => {}
+    }
+    if sc & 0x80 != 0 { return; }
+    let shift = KEY_SHIFT.load(Ordering::Relaxed);
+    let caps = KEY_CAPS.load(Ordering::Relaxed);
+    let (a, b, letter) = match sc {
+        0x02 => (49, 33, false), 0x03 => (50, 64, false), 0x04 => (51, 35, false),
+        0x05 => (52, 36, false), 0x06 => (53, 37, false), 0x07 => (54, 94, false),
+        0x08 => (55, 38, false), 0x09 => (56, 42, false), 0x0A => (57, 40, false),
+        0x0B => (48, 41, false), 0x0E => (8, 8, false), 0x1C => (10, 10, false),
+        0x10 => (113, 81, true), 0x11 => (119, 87, true), 0x12 => (101, 69, true),
+        0x13 => (114, 82, true), 0x14 => (116, 84, true), 0x15 => (121, 89, true),
+        0x16 => (117, 85, true), 0x17 => (105, 73, true), 0x18 => (111, 79, true),
+        0x19 => (112, 80, true), 0x1E => (97, 65, true), 0x1F => (115, 83, true),
+        0x20 => (100, 68, true), 0x21 => (102, 70, true), 0x22 => (103, 71, true),
+        0x23 => (104, 72, true), 0x24 => (106, 74, true), 0x25 => (107, 75, true),
+        0x26 => (108, 76, true), 0x2C => (122, 90, true), 0x2D => (120, 88, true),
+        0x2E => (99, 67, true), 0x2F => (118, 86, true), 0x30 => (98, 66, true),
+        0x31 => (110, 78, true), 0x32 => (109, 77, true), 0x39 => (32, 32, false),
+        0x33 => (44, 60, false), 0x34 => (46, 62, false), 0x35 => (47, 63, false),
+        _ => return,
+    };
+    key_enqueue(if letter { if shift ^ caps { b } else { a } } else if shift { b } else { a });
+}
+unsafe fn init_keyboard() {
+    for _ in 0..100_000 { if unsafe { inb(0x64) } & 2 == 0 { break; } }
+    unsafe { outb(0x64, 0xAE); }
+    for _ in 0..32 { if unsafe { inb(0x64) } & 1 == 0 { break; } let _ = unsafe { inb(0x60) }; }
+}
+fn shell() -> ! {
+    let mut line = [0u8; 64];
+    let mut len = 0usize;
+    unsafe { VGA_ROW = 17; VGA_COLUMN = 2; }
+    console_write("PS/2 keyboard IRQ1: ready\nRUST-OS> ");
+    loop {
+        if let Some(b) = key_dequeue() {
+            match b {
+                10 => {
+                    console_write("\n");
+                    if &line[..len] == b"help" { console_write("Commands: help, about, version, ticks, clear\n"); }
+                    else if &line[..len] == b"about" { console_write("RUST-OS is an original Rust-based OS.\n"); }
+                    else if &line[..len] == b"version" { console_write("RUST-OS i686 kernel 0.2.0\n"); }
+                    else if &line[..len] == b"ticks" {
+                        console_write("PIT ticks: ");
+                        let mut n = TICKS.load(Ordering::Relaxed);
+                        let mut d = [0u8; 10]; let mut k = 0;
+                        if n == 0 { d[0] = 48; k = 1; }
+                        while n > 0 { d[k] = 48 + (n % 10) as u8; n /= 10; k += 1; }
+                        while k > 0 { k -= 1; console_put(d[k]); }
+                        console_write("\n");
+                    } else if &line[..len] == b"clear" { vga_clear(); unsafe { VGA_ROW = 1; VGA_COLUMN = 2; } }
+                    else if len != 0 { console_write("Unknown command. Type help.\n"); }
+                    len = 0; console_write("RUST-OS> ");
+                }
+                8 => { if len > 0 { len -= 1; console_write("\x08 \x08"); } }
+                32..=126 if len < line.len() => { line[len] = b; len += 1; console_put(b); }
+                _ => {}
+            }
+        } else {
+            unsafe { core::arch::asm!("hlt", options(nomem, nostack)); }
+        }
+    }
+}
+
 fn halt() -> ! {
     loop {
         // SAFETY: interrupts are disabled before entering the permanent halt path.
@@ -233,8 +353,8 @@ pub extern "C" fn rust_interrupt_dispatch(frame: *const InterruptFrame) {
             unsafe { outb(PIC1_COMMAND, 0x20); }
         }
         33 => {
-            // Drain the PS/2 data byte for now; the input queue is the next milestone.
-            let _scancode = unsafe { inb(0x60) };
+            let scancode = unsafe { inb(0x60) };
+            keyboard_scancode(scancode);
             // SAFETY: acknowledge the master PIC keyboard interrupt.
             unsafe { outb(PIC1_COMMAND, 0x20); }
         }
@@ -338,20 +458,20 @@ pub extern "C" fn _start() -> ! {
     unsafe {
         remap_pic();
         init_pit();
+        init_keyboard();
     }
     serial_write("PIC remapped; PIT configured for 100 Hz.\n");
-    // SAFETY: IDT, PIC and timer are ready before enabling maskable interrupts.
+    serial_write("PS/2 controller initialized; IRQ1 enabled.\n");
     unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
 
     display("CPU interrupts enabled.", 12, 0x0E);
-    let mut timer_reported = false;
     loop {
-        if !timer_reported && TICKS.load(Ordering::Relaxed) >= 100 {
+        if TICKS.load(Ordering::Relaxed) >= 100 {
             display("PIT timer interrupt: OK (100 ticks)", 14, 0x0A);
             serial_write("Kernel interrupt test passed.\n");
-            timer_reported = true;
+            serial_write("PS/2 keyboard IRQ1: ready\n");
+            shell();
         }
-        // SAFETY: halt until the next hardware interrupt; IF remains enabled.
         unsafe { core::arch::asm!("hlt", options(nomem, nostack)); }
     }
 }
