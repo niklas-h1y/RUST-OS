@@ -43,7 +43,7 @@ validation before it is checked off.
 | Keyboard input tests | QEMU-injected shell command validated | QEMU-injected shell commands validated |
 | PCI discovery | Implemented | Implemented |
 | Storage/filesystem | Not started | Not started |
-| Graphical desktop and native apps | Early themed desktop, rounded panels and double-click demo panels | 1024x768 VBE framebuffer path with scaled 3x desktop and VGA fallback (runtime validation pending) |
+| Graphical desktop and native apps | Minimal rounded launcher, theme settings and double-click demo panels; native process launching pending | Minimal rounded launcher and double-click demo panels; native process launching and theme parity pending |
 
 The two kernels remain separate architecture implementations. A feature is
 only marked complete for an architecture after its own build and relevant
