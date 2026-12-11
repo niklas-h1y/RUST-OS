@@ -34,7 +34,7 @@
 - [x] Add serial panic diagnostics and a VGA panic banner.
 - [x] Add contiguous multi-page allocation and allocation-ownership/double-free checks.
 - [ ] Add a reclaiming sub-page allocator and interrupt-safe allocator synchronization.
-- [ ] Add automated x86_64 QEMU keyboard-scancode injection tests (CI validation pending).
+- [x] Add automated x86_64 QEMU keyboard-scancode injection tests; i686 also tests injected shell input.
 - [ ] Add general kernel virtual-memory mappings and page-table ownership.
 - [x] Add Rust PCI configuration-space discovery to both x86_64 and i686 kernels.
 
