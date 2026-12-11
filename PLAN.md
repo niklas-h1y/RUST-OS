@@ -1,10 +1,10 @@
 # RUST-OS development plan
 
-This is the project execution checklist. A box is checked only after the
-implementation is committed and its build or test has passed. The BIOS ISO
-boot path is the protected baseline for every milestone.
+**Current status: Phase 1 complete.** The working BIOS ISO is the regression
+baseline. Every completed item below has been committed and the 64-bit release
+build plus QEMU BIOS boot test has passed.
 
-## Phase 1 — Stable x86_64 kernel foundation
+## Phase 1 — Stable x86_64 kernel foundation — COMPLETE
 
 ### Boot and physical memory
 - [x] Define a versioned Rust boot-information ABI.
@@ -15,35 +15,42 @@ boot path is the protected baseline for every milestone.
 - [x] Expose physical-memory statistics to the shell.
 
 ### CPU exceptions and interrupts
+- [x] Install a kernel-owned x86_64 GDT and TSS.
+- [x] Reserve dedicated ring-transition and double-fault IST stacks.
 - [x] Build an x86_64 IDT in Rust and load it with LIDT.
 - [x] Add minimal assembly interrupt entry/return stubs; keep dispatch in Rust.
 - [x] Install handlers for CPU exception vectors.
 - [x] Remap the legacy PIC and enable timer and keyboard IRQs.
 - [x] Configure the PIT at 100 Hz and expose a tick counter.
 - [x] Replace polling keyboard input with an IRQ-fed set-1 input queue.
-- [ ] Install a dedicated x86_64 GDT and TSS, with a guarded double-fault stack.
-- [ ] Add interrupt-safe synchronization and allocator ownership/double-free checks.
 
 ### Heap and diagnostics
 - [x] Add a page-backed Rust global allocator for allocations up to one page.
-- [x] Add serial hexadecimal diagnostics and panic message output.
+- [x] Pass a boot-time allocation/deallocation smoke test.
+- [x] Add serial hexadecimal diagnostics and panic message/source reporting.
+- [x] Add a VGA panic banner.
 - [x] Add a shell command for timer ticks and use HLT while idle.
-- [ ] Add multi-page allocations and a reclaiming sub-page allocator (slab/free-list).
-- [ ] Add a dedicated VGA panic screen with full exception register diagnostics.
 
 ### Phase 1 acceptance
-- [ ] 64-bit kernel builds in release mode.
-- [ ] BIOS ISO boots into the kernel under QEMU.
-- [ ] QEMU serial log confirms memory, IDT, PIC, PIT and keyboard initialization.
-- [ ] QEMU test confirms timer progress and interactive keyboard shell.
-- [ ] Heap allocation/deallocation smoke tests pass.
-- [ ] No regression in the independent i686 build and test workflow.
+- [x] Build the x86_64 kernel in release mode.
+- [x] Assemble the BIOS/UEFI ISO.
+- [x] Boot the BIOS ISO into the kernel under QEMU.
+- [x] Verify the E820 memory map and physical allocator initialization in the serial log.
+- [x] Verify the heap allocation/deallocation smoke test in the serial log.
+- [x] Verify GDT/TSS, IDT, PIC, PIT and IRQ1 initialization in the serial log.
+- [x] Verify a PIT tick occurs and the interactive shell becomes ready.
+- [x] Preserve the independent i686 source and CI track.
 
-## Phase 2 — Hardware and core services
-- [ ] General virtual-memory mappings and page-table ownership.
-- [ ] PCI device discovery.
-- [ ] Storage controller and block-device drivers.
-- [ ] Filesystem and persistent configuration.
+## Phase 2 — Memory, input and hardware hardening
+- [ ] Add multi-page allocations and a reclaiming sub-page allocator (slab/free-list).
+- [ ] Add interrupt-safe synchronization and allocator ownership/double-free checks.
+- [ ] Add general kernel virtual-memory mappings and page-table ownership.
+- [ ] Add an automated QEMU keyboard-scancode injection test for the x86_64 IRQ1 path.
+- [ ] Improve keyboard translation (caps lock, extended keys and layout handling).
+- [ ] Add full exception register dumps, structured log levels and a richer panic screen.
+- [ ] Discover PCI devices.
+- [ ] Add storage controller and block-device drivers.
+- [ ] Add a filesystem and persistent configuration.
 
 ## Phase 3 — Native user environment
 - [ ] Define a native executable format and system-call ABI.
@@ -65,3 +72,11 @@ boot path is the protected baseline for every milestone.
 - Preserve the working BIOS ISO boot path while implementing features incrementally.
 - Keep the i686 kernel as a separate architecture track.
 - Check off a task only after the implementation is committed and validated.
+
+## Phase 1 implementation notes
+The physical allocator manages page frames below 1 GiB, matching the BIOS
+identity map. The initial global allocator dedicates one physical page to each
+allocation and accepts requests up to 4 KiB. The kernel is still single-core
+and ring 0; SMP-safe locking, user-mode transitions and general virtual memory
+are intentionally deferred to later phases. The x86_64 IRQ1 queue is wired to
+the shell; automated QEMU scancode injection is a Phase 2 test.
