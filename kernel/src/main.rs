@@ -12,7 +12,7 @@ mod heap;
 mod memory;
 mod serial;
 
-use core::panic::PanicInfo;
+use core::panic::PanicInfo;\nuse core::alloc::{GlobalAlloc, Layout};
 
 #[global_allocator]
 static GLOBAL_ALLOCATOR: heap::PageHeap = heap::PageHeap;
@@ -157,7 +157,7 @@ pub extern "C" fn _start(boot_info_address: u64) -> ! {
         }
     }
 
-    interrupts::initialize();
+    let heap_test_layout = Layout::from_size_align(64, 8).unwrap();\n    let heap_test = unsafe { GLOBAL_ALLOCATOR.alloc(heap_test_layout) };\n    if heap_test.is_null() {\n        serial::write_str("FATAL: page-backed heap smoke test failed.\\n");\n        loop { unsafe { core::arch::asm!("cli; hlt", options(nomem, nostack)); } }\n    }\n    unsafe { GLOBAL_ALLOCATOR.dealloc(heap_test, heap_test_layout); }\n    serial::write_str("Page-backed heap allocation test: OK\\n");\n\n    interrupts::initialize();
     serial::write_str("x86_64 IDT, PIC and 100 Hz PIT online.\n");
     serial::write_str("PS/2 keyboard IRQ1 enabled.\n");
     while interrupts::ticks() == 0 {
