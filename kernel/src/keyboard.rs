@@ -26,7 +26,7 @@ fn translate(code:u8,shifted:bool,caps:bool)->Option<u8> {
         0x2c..=0x32=>b"zxcvbnm"[(code-0x2c)as usize],
         0x39=>b' ',0x1c=>b'\n',0x0e=>8,0x0f=>b'\t',
         0x27=>b';',0x28=>b'\'',0x33=>b',',0x34=>b'.',0x35=>b'/',
-        0x0c=>if german {b'\\''} else {b'-'},0x0d=>if german {b'`'} else {b'='},0x1a=>if german {b'['} else {b'['},0x1b=>if german {b'+'} else {b']'},_=>return None
+        0x0c=>b'-',0x0d=>b'=',0x1a=>b'[',0x1b=>b']',_=>return None
     };
     let letter=(0x10..=0x19).contains(&code)||(0x1e..=0x26).contains(&code)||(0x2c..=0x32).contains(&code);
     if letter { return Some(if shifted^caps {value-32}else{value}); }
