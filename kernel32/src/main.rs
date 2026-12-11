@@ -40,6 +40,9 @@ static KEY_LAYOUT: AtomicU8 = AtomicU8::new(0); // 0 = US, 1 = German
 static MOUSE_X: AtomicU32 = AtomicU32::new(160);
 static MOUSE_Y: AtomicU32 = AtomicU32::new(100);
 static MOUSE_BUTTONS: AtomicU8 = AtomicU8::new(0);
+static MOUSE_CLICK_X: AtomicU32 = AtomicU32::new(160);
+static MOUSE_CLICK_Y: AtomicU32 = AtomicU32::new(100);
+static MOUSE_PENDING_CLICKS: AtomicU8 = AtomicU8::new(0);
 static MOUSE_PACKET_INDEX: AtomicU8 = AtomicU8::new(0);
 static mut MOUSE_PACKET: [u8; 3] = [0; 3];
 static mut VGA_ROW: usize = 0;
@@ -276,19 +279,58 @@ fn desktop_initialize() {
     serial_write("Graphical desktop: VGA mode 13h, compact 30x30 icons and taskbar.\\n");
 }
 fn mouse_handle_byte(byte: u8) {
+    // IRQ12 is the only writer of the packet buffer and index. The first
+    // byte's always-one bit re-synchronizes the stream after dropped bytes.
     let index = MOUSE_PACKET_INDEX.load(Ordering::Relaxed);
     if index == 0 && byte & 0x08 == 0 { return; }
-    unsafe { core::ptr::write_volatile(core::ptr::addr_of_mut!(MOUSE_PACKET).cast::<u8>().add(index as usize), byte); }
-    if index < 2 { MOUSE_PACKET_INDEX.store(index + 1, Ordering::Relaxed); return; }
+    unsafe {
+        core::ptr::write_volatile(
+            core::ptr::addr_of_mut!(MOUSE_PACKET).cast::<u8>().add(index as usize),
+            byte,
+        );
+    }
+    if index < 2 {
+        MOUSE_PACKET_INDEX.store(index + 1, Ordering::Relaxed);
+        return;
+    }
     MOUSE_PACKET_INDEX.store(0, Ordering::Relaxed);
+
     let packet = unsafe { core::ptr::addr_of!(MOUSE_PACKET).cast::<u8>() };
     let flags = unsafe { core::ptr::read_volatile(packet) };
-    let dx = unsafe { core::ptr::read_volatile(packet.add(1)) } as i8 as i32;
-    let dy = unsafe { core::ptr::read_volatile(packet.add(2)) } as i8 as i32;
+    let raw_x = unsafe { core::ptr::read_volatile(packet.add(1)) };
+    let raw_y = unsafe { core::ptr::read_volatile(packet.add(2)) };
+    // Discard overflowed motion rather than allowing wrapped coordinates.
     if flags & 0xC0 != 0 { return; }
-    MOUSE_X.store((MOUSE_X.load(Ordering::Relaxed) as i32 + dx).clamp(0,319) as u32, Ordering::Relaxed);
-    MOUSE_Y.store((MOUSE_Y.load(Ordering::Relaxed) as i32 - dy).clamp(0,199) as u32, Ordering::Relaxed);
-    MOUSE_BUTTONS.store(flags & 7, Ordering::Relaxed);
+
+    let dx = raw_x as i8 as i32;
+    let dy = raw_y as i8 as i32;
+    let x = (MOUSE_X.load(Ordering::Relaxed) as i32 + dx).clamp(0, 319) as u32;
+    let y = (MOUSE_Y.load(Ordering::Relaxed) as i32 - dy).clamp(0, 199) as u32;
+    MOUSE_X.store(x, Ordering::Relaxed);
+    MOUSE_Y.store(y, Ordering::Relaxed);
+
+    // Record press edges in IRQ context; desktop hit-testing and drawing run
+    // later in the shell loop, never inside the interrupt handler.
+    let buttons = flags & 7;
+    let previous = MOUSE_BUTTONS.swap(buttons, Ordering::Relaxed);
+    let pressed = buttons & !previous;
+    if pressed != 0 {
+        MOUSE_CLICK_X.store(x, Ordering::Relaxed);
+        MOUSE_CLICK_Y.store(y, Ordering::Relaxed);
+        MOUSE_PENDING_CLICKS.fetch_or(pressed, Ordering::Release);
+    }
+}
+
+/// Consume accumulated PS/2 button-press edges and the pointer position at
+/// the most recent press. Bit 0 is left, bit 1 right and bit 2 middle.
+fn mouse_take_click() -> Option<(usize, usize, u8)> {
+    let buttons = MOUSE_PENDING_CLICKS.swap(0, Ordering::Acquire);
+    if buttons == 0 { return None; }
+    Some((
+        MOUSE_CLICK_X.load(Ordering::Relaxed) as usize,
+        MOUSE_CLICK_Y.load(Ordering::Relaxed) as usize,
+        buttons,
+    ))
 }
 fn cursor_toggle(x: usize, y: usize) {
     // XOR cursor pixels: drawing the same shape twice restores the surface.
@@ -302,14 +344,39 @@ fn cursor_toggle(x: usize, y: usize) {
     }
 }
 fn mouse_cursor_poll() {
-    static mut LAST_X: usize=usize::MAX;
-    static mut LAST_Y: usize=usize::MAX;
-    let x=MOUSE_X.load(Ordering::Relaxed) as usize;
-    let y=MOUSE_Y.load(Ordering::Relaxed) as usize;
+    static mut LAST_X: usize = usize::MAX;
+    static mut LAST_Y: usize = usize::MAX;
+    let x = MOUSE_X.load(Ordering::Relaxed) as usize;
+    let y = MOUSE_Y.load(Ordering::Relaxed) as usize;
     unsafe {
-        if LAST_X!=usize::MAX { cursor_toggle(LAST_X,LAST_Y); }
-        cursor_toggle(x,y);
-        LAST_X=x; LAST_Y=y;
+        if LAST_X != usize::MAX { cursor_toggle(LAST_X, LAST_Y); }
+        cursor_toggle(x, y);
+        LAST_X = x;
+        LAST_Y = y;
+    }
+
+    // The i686 desktop uses the same three launcher regions as its icon
+    // renderer. A left press selects a launcher; launching a process remains
+    // deliberately unavailable until the process subsystem exists.
+    if let Some((click_x, click_y, buttons)) = mouse_take_click() {
+        if buttons & 1 != 0 {
+            let selected = if (16..46).contains(&click_x) && (30..60).contains(&click_y) {
+                Some("Files")
+            } else if (64..94).contains(&click_x) && (30..60).contains(&click_y) {
+                Some("Terminal")
+            } else if (112..142).contains(&click_x) && (30..60).contains(&click_y) {
+                Some("Settings")
+            } else {
+                None
+            };
+            if let Some(name) = selected {
+                vga_write("Launcher selected:", 14, 2, 7);
+                vga_write(name, 14, 22, 11);
+                serial_write("Mouse left-click selected launcher: ");
+                serial_write(name);
+                serial_write(" (application launch is not implemented).\n");
+            }
+        }
     }
 }
 fn vga_clear() {
