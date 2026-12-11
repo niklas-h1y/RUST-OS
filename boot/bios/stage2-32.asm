@@ -93,7 +93,7 @@ real_start:
     jnz .e820_next
 .e820_done:
 
-    ; A20 fast gate.
+    ; Switch to 320x200x256 VGA graphics before protected mode.\n    sti\n    mov ax, 0x0013\n    int 0x10\n    cli\n\n    ; A20 fast gate.
     in al, 0x92
     or al, 2
     out 0x92, al
