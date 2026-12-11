@@ -8,6 +8,7 @@ rustflags = [
   "-C", "relocation-model=static",
   "-C", "code-model=kernel",
   "-C", "force-frame-pointers=yes",
+  "-C", "link-arg=-Tkernel/linker.ld",
   "-C", "link-arg=-e_start",
 ]
 
