@@ -142,7 +142,8 @@ jobs:
           fi
           cat dist/qemu-i686-serial.log
           grep -F "RUST-OS 32-bit kernel 0.2.0" dist/qemu-i686-serial.log
-          grep -F "Graphical desktop: VGA mode 13h, compact 30x30 icons and taskbar." dist/qemu-i686-serial.log
+          grep -F "Graphical desktop: 1024x768x24 VBE (or VGA fallback), 3x scaled i686 UI." dist/qemu-i686-serial.log
+          grep -F "Framebuffer active: 1024x768x24" dist/qemu-i686-serial.log
           grep -F "Independent i686 kernel entry reached." dist/qemu-i686-serial.log
           grep -F "IDT exception gates: OK" dist/qemu-i686-serial.log
           grep -F "PIT timer interrupt: OK (100 ticks)" dist/qemu-i686-serial.log
