@@ -1,5 +1,5 @@
 [toolchain]
 channel = "stable"
-targets = ["x86_64-unknown-none"]
+targets = ["x86_64-unknown-none", "x86_64-unknown-uefi", "i686-unknown-linux-gnu"]
 components = ["rust-src", "llvm-tools-preview"]
 profile = "minimal"
