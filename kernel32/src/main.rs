@@ -854,6 +854,15 @@ pub extern "C" fn _start(boot_info_address: u32) -> ! {
     serial_write("BIOS E820 memory map accepted; i686 physical allocator online.\n");
     if rust_os_vfs::initialize().is_err() { serial_write("FATAL: RAM filesystem initialization failed.\n"); halt(); }
     serial_write("RAM filesystem mounted; default directories created.\n");
+    let mut fs_probe = [0u8; rust_os_vfs::MAX_NAME];
+    match rust_os_vfs::list_entry("/", 0, &mut fs_probe) {
+        Ok(Some((len, _, _))) => {
+            serial_write("RAM filesystem root listing smoke test: ");
+            if let Ok(name) = core::str::from_utf8(&fs_probe[..len]) { serial_write(name); }
+            serial_write("\n");
+        }
+        _ => { serial_write("FATAL: RAM filesystem root listing failed.\n"); halt(); }
+    }
     if !unsafe { memory::run_stress_tests() } {
         serial_write("FATAL: i686 physical allocator stress tests failed.\n");
         halt();
