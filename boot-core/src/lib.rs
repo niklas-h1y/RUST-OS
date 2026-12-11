@@ -16,6 +16,8 @@ const PROGRAM_HEADER_SIZE: usize = 56;
 const PT_LOAD: u32 = 1;
 const PF_X: u32 = 1;
 const PF_W: u32 = 2;
+const PF_R: u32 = 4;
+const PF_MASK: u32 = PF_X | PF_W | PF_R;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ElfError {
@@ -35,6 +37,7 @@ pub enum ElfError {
     AddressOutOfRange,
     MisalignedSegment,
     WritableExecutableSegment,
+    InvalidSegmentFlags,
     OverlappingSegments,
     EntryNotExecutable,
     ImageTooLarge,
@@ -101,6 +104,7 @@ pub fn validate_elf64(image: &[u8]) -> Result<ValidatedElf, ElfError> {
         let p = phoff + i * PROGRAM_HEADER_SIZE;
         if u32_at(image, p)? != PT_LOAD { continue; }
         let flags = u32_at(image, p + 4)?;
+        if flags & !PF_MASK != 0 { return Err(ElfError::InvalidSegmentFlags); }
         let offset = usize::try_from(u64_at(image, p + 8)?).map_err(|_| ElfError::SegmentOutOfBounds)?;
         let vaddr = u64_at(image, p + 16)?;
         let paddr = u64_at(image, p + 24)?;
@@ -194,5 +198,35 @@ mod tests {
         let mut b = valid_image();
         b[24..32].copy_from_slice(&0x10_1000u64.to_le_bytes());
         assert_eq!(validate_elf64(&b), Err(ElfError::EntryNotExecutable));
+    }
+
+    #[test]
+    fn rejects_unknown_segment_permission_bits() {
+        let mut b = valid_image();
+        b[68..72].copy_from_slice(&0x8000_0005u32.to_le_bytes());
+        assert_eq!(validate_elf64(&b), Err(ElfError::InvalidSegmentFlags));
+    }
+
+    #[test]
+    fn rejects_non_power_of_two_alignment() {
+        let mut b = valid_image();
+        b[112..120].copy_from_slice(&3u64.to_le_bytes());
+        assert_eq!(validate_elf64(&b), Err(ElfError::MisalignedSegment));
+    }
+
+    #[test]
+    fn rejects_overlapping_load_segments() {
+        let mut b = valid_image();
+        b[56..58].copy_from_slice(&2u16.to_le_bytes());
+        let p = 64 + PROGRAM_HEADER_SIZE;
+        b[p..p+4].copy_from_slice(&PT_LOAD.to_le_bytes());
+        b[p+4..p+8].copy_from_slice(&4u32.to_le_bytes());
+        b[p+8..p+16].copy_from_slice(&0x1000u64.to_le_bytes());
+        b[p+16..p+24].copy_from_slice(&0x10_0008u64.to_le_bytes());
+        b[p+24..p+32].copy_from_slice(&0x10_0008u64.to_le_bytes());
+        b[p+32..p+40].copy_from_slice(&8u64.to_le_bytes());
+        b[p+40..p+48].copy_from_slice(&8u64.to_le_bytes());
+        b[p+48..p+56].copy_from_slice(&1u64.to_le_bytes());
+        assert_eq!(validate_elf64(&b), Err(ElfError::OverlappingSegments));
     }
 }
