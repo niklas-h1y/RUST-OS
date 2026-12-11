@@ -59,7 +59,7 @@ extern "C" {
     fn isr_12(); fn isr_13(); fn isr_14(); fn isr_15(); fn isr_16(); fn isr_17();
     fn isr_18(); fn isr_19(); fn isr_20(); fn isr_21(); fn isr_22(); fn isr_23();
     fn isr_24(); fn isr_25(); fn isr_26(); fn isr_27(); fn isr_28(); fn isr_29();
-    fn isr_30(); fn isr_31(); fn irq_timer(); fn irq_keyboard();
+    fn isr_30(); fn isr_31(); fn irq_timer(); fn irq_keyboard(); fn irq_mouse();
 }
 
 #[inline]
@@ -136,9 +136,8 @@ pub fn initialize() {
     unsafe {
         let table = core::ptr::addr_of_mut!(IDT) as *mut IdtEntry;
         for i in 0..IDT_LEN { table.add(i).write(IdtEntry::gate(isr_default as *const () as usize,0)); }
-        for (i,handler) in handlers.iter().enumerate() {
-            table.add(i).write(IdtEntry::gate(*handler,if i==8 {1} else {0}));
-        }
+        for (i,handler) in handlers.iter().enumerate() { table.add(i).write(IdtEntry::gate(*handler,if i==8 {1} else {0})); }
+        table.add(44).write(IdtEntry::gate(irq_mouse as *const () as usize,0));
         let idtr = Idtr { limit:(core::mem::size_of::<IdtEntry>()*IDT_LEN-1) as u16, base:table as u64 };
         core::arch::asm!("lidt [{}]", in(reg)&idtr, options(readonly,nostack,preserves_flags));
 
@@ -148,7 +147,7 @@ pub fn initialize() {
         outb(PIC1_DATA,0x20); outb(PIC2_DATA,0x28);
         outb(PIC1_DATA,0x04); outb(PIC2_DATA,0x02);
         outb(PIC1_DATA,0x01); outb(PIC2_DATA,0x01);
-        outb(PIC1_DATA,0xfc); outb(PIC2_DATA,0xff);
+        outb(PIC1_DATA,0xf8); outb(PIC2_DATA,0xef);
         let divisor=1_193_182u32/100;
         outb(PIT_CMD,0x36); outb(PIT_CH0,divisor as u8); outb(PIT_CH0,(divisor>>8) as u8);
         // Enable the first PS/2 port and its IRQ in the controller command
@@ -157,7 +156,7 @@ pub fn initialize() {
         outb(0x64,0x20); // Read controller configuration byte.
         for _ in 0..100_000 { if inb(0x64)&1!=0 { break; } }
         let config=inb(0x60);
-        let config=(config|0x01)&!0x10; // IRQ1 on, first-port clock enabled.
+        let config=(config|0x03)&!0x10; // IRQ1 on, first-port clock enabled.
         for _ in 0..100_000 { if inb(0x64)&2==0 { break; } }
         outb(0x64,0x60);
         for _ in 0..100_000 { if inb(0x64)&2==0 { break; } }
@@ -166,9 +165,8 @@ pub fn initialize() {
         outb(0x64,0xae); // Enable first PS/2 port.
         for _ in 0..100_000 { if inb(0x64)&2==0 { break; } }
         outb(0x60,0xf4); // Enable keyboard scanning.
-        for _ in 0..100_000 {
-            if inb(0x64)&1!=0 { let response=inb(0x60); if response==0xfa { break; } }
-        }
+        for _ in 0..100_000 { if inb(0x64)&1!=0 { let response=inb(0x60); if response==0xfa { break; } } }
+        crate::mouse::initialize();
     }
 }
 
@@ -235,6 +233,7 @@ pub extern "C" fn rust_interrupt_dispatch(frame:*const InterruptFrame) {
     match vector {
         32 => { TICKS.fetch_add(1,Ordering::Relaxed); unsafe{outb(PIC1_CMD,0x20);} }
         33 => { let code=unsafe{inb(0x60)}; crate::keyboard::handle_scancode(code); unsafe{outb(PIC1_CMD,0x20);} }
+        44 => { let byte=unsafe{inb(0x60)}; crate::mouse::handle_byte(byte); unsafe{outb(PIC2_CMD,0x20);outb(PIC1_CMD,0x20);} }
         _ => {
             let exception_frame = unsafe { &*frame };
             log_exception(exception_frame);
@@ -290,6 +289,8 @@ core::arch::global_asm!(r#"
     irq_timer: push 0; push 32; jmp isr_common
     .global irq_keyboard
     irq_keyboard: push 0; push 33; jmp isr_common
+    .global irq_mouse
+    irq_mouse: push 0; push 44; jmp isr_common
     .global isr_default
     isr_default: push 0; push 255; jmp isr_common
     .global isr_common
