@@ -477,6 +477,48 @@ unsafe fn init_mouse() {
     } else { serial_write("PS/2 mouse: unavailable\n"); }
 }
 
+fn filesystem_command(command: &str) -> bool {
+    use rust_os_vfs::{DirectoryEntry, NodeKind, MAX_FILE_SIZE, MAX_NODES};
+    let (verb, rest) = match command.split_once(' ') { Some(v) => v, None => (command, "") };
+    match verb {
+        "ls" => {
+            let path = if rest.is_empty() { "/" } else { rest };
+            let mut entries = [DirectoryEntry::EMPTY; MAX_NODES];
+            match rust_os_vfs::list(path, &mut entries) {
+                Ok(count) => {
+                    console_write(path); console_write("\n");
+                    for entry in entries.iter().take(count) {
+                        console_write(if entry.kind == NodeKind::Directory { "[DIR] " } else { "[FILE] " });
+                        console_write(entry.name()); console_write("\n");
+                        serial_write("FS entry: "); serial_write(entry.name()); serial_write("\n");
+                    }
+                }
+                Err(_) => console_write("Filesystem: cannot list that directory.\n"),
+            }
+        }
+        "mkdir" if !rest.is_empty() => console_write(if rust_os_vfs::mkdir(rest).is_ok() { "Directory created.\n" } else { "Filesystem: mkdir failed.\n" }),
+        "touch" if !rest.is_empty() => console_write(if rust_os_vfs::write_file(rest, b"").is_ok() { "File created.\n" } else { "Filesystem: touch failed.\n" }),
+        "write" if !rest.is_empty() => {
+            if let Some((path, data)) = rest.split_once(' ') {
+                console_write(if rust_os_vfs::write_file(path, data.as_bytes()).is_ok() { "File written.\n" } else { "Filesystem: write failed.\n" });
+            } else { console_write("Usage: write /path text\n"); }
+        }
+        "cat" if !rest.is_empty() => {
+            let mut data = [0u8; MAX_FILE_SIZE];
+            match rust_os_vfs::read_file(rest, &mut data) {
+                Ok(len) => match core::str::from_utf8(&data[..len]) {
+                    Ok(text) => { console_write(text); console_write("\n"); }
+                    Err(_) => console_write("File is not UTF-8 text.\n"),
+                },
+                Err(_) => console_write("Filesystem: cannot read that file.\n"),
+            }
+        }
+        "rm" if !rest.is_empty() => console_write(if rust_os_vfs::remove(rest).is_ok() { "Removed.\n" } else { "Filesystem: remove failed.\n" }),
+        _ => return false,
+    }
+    true
+}
+
 fn shell() -> ! {
     let mut line = [0u8; 64];
     let mut len = 0usize;
@@ -489,6 +531,7 @@ fn shell() -> ! {
                 10 => {
                     console_write("\n");
                     if &line[..len] == b"help" { console_write("Commands: help, about, version, ticks, pci, clear, layout, apps, fault\n"); }
+                    else if filesystem_command(core::str::from_utf8(&line[..len]).unwrap_or("")) {}
                     else if &line[..len] == b"apps" {
                         console_write("Application directories:\n");
                         console_write(rust_os_app_model::PROGRAMS_DIR); console_write("\n");
