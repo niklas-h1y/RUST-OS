@@ -18,4 +18,4 @@ test = false
 bench = false
 
 [dependencies]
-uefi = "0.42"
+uefi = { version = "0.42", features = ["panic_handler", "logger"] }
