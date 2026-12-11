@@ -436,13 +436,11 @@ fn cursor_draw(x:usize,y:usize){
     for(dx,dy)in[(0,0),(0,1),(0,2),(0,3),(1,1),(1,2),(2,2)]{pixel(x+dx,y+dy,15);}
 }
 fn mouse_cursor_poll() {
-    static mut LAST_X: usize = usize::MAX;
-    static mut LAST_Y: usize = usize::MAX;
     let x = MOUSE_X.load(Ordering::Relaxed) as usize;
     let y = MOUSE_Y.load(Ordering::Relaxed) as usize;
     cursor_restore();
     if let Some((cx,cy,buttons))=mouse_take_click() {
-        if buttons&1==0{return;}
+        if buttons&1==0{cursor_draw(x,y);return;}
         let active=unsafe{ACTIVE_WINDOW};
         if active!=0 {
             if (280..301).contains(&cx)&&(31..50).contains(&cy) {
@@ -460,6 +458,7 @@ fn mouse_cursor_poll() {
             } else if active==3 && (184..232).contains(&cx) {
                 vga_write("DISPLAY SETTINGS",16,5,11);
             }
+            cursor_draw(x,y);
             return;
         }
         let selected=if (22..70).contains(&cx)&&(34..86).contains(&cy){Some(0u8)}
