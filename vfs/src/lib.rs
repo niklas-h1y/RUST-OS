@@ -83,7 +83,7 @@ impl FileSystem {
     fn find(&self, path: &[u8]) -> Option<usize> {
         self.nodes.iter().position(|node| node.used
             && node.path_len as usize == path.len()
-            && node.path[..path.len()] == *path)
+            && &node.path[..path.len()] == path)
     }
 
     fn parent_path<'a>(path: &'a [u8]) -> &'a [u8] {
@@ -187,7 +187,7 @@ impl FileSystem {
         let index = self.find(path).ok_or(FsError::NotFound)?;
         if self.nodes[index].kind == NodeKind::Directory {
             if self.nodes.iter().any(|node| node.used && node.path_len as usize > path.len()
-                && node.path[..path.len()] == *path && node.path[path.len()] == b'/') {
+                && &node.path[..path.len()] == path && node.path[path.len()] == b'/') {
                 return Err(FsError::DirectoryNotEmpty);
             }
         }
