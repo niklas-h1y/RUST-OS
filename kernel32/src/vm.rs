@@ -10,8 +10,14 @@ const OWNED: u32 = 1 << 9;
 const IDENTITY_MIB: usize = 512;
 const IDENTITY_TABLE_COUNT: usize = IDENTITY_MIB / 4;
 
-static mut PAGE_DIRECTORY: [u32; 1024] = [0; 1024];
-static mut IDENTITY_TABLES: [[u32; 1024]; IDENTITY_TABLE_COUNT] = [[0; 1024]; IDENTITY_TABLE_COUNT];
+// x86 requires the physical page directory and every page table to be
+// aligned to 4 KiB. Rust's default alignment for [u32; 1024] is only 4 bytes.
+#[repr(align(4096))]
+struct AlignedPageTable([u32; 1024]);
+
+static mut PAGE_DIRECTORY: AlignedPageTable = AlignedPageTable([0; 1024]);
+static mut IDENTITY_TABLES: [AlignedPageTable; IDENTITY_TABLE_COUNT] =
+    [const { AlignedPageTable([0; 1024]) }; IDENTITY_TABLE_COUNT];
 static LOCK: AtomicBool = AtomicBool::new(false);
 static mut ACTIVE: bool = false;
 
@@ -40,9 +46,11 @@ impl Drop for Guard {
 
 pub unsafe fn initialize() {
     unsafe {
-        let directory = core::ptr::addr_of_mut!(PAGE_DIRECTORY).cast::<u32>();
-        let tables = core::ptr::addr_of_mut!(IDENTITY_TABLES).cast::<u32>();
+        let directory = core::ptr::addr_of_mut!(PAGE_DIRECTORY).cast::<AlignedPageTable>().cast::<u32>();
+        let tables = core::ptr::addr_of_mut!(IDENTITY_TABLES).cast::<AlignedPageTable>().cast::<u32>();
+        crate::serial_write("i686 VM init: page structures located and aligned\n");
         core::ptr::write_bytes(directory, 0, 1024);
+        crate::serial_write("i686 VM init: directory cleared\n");
         for table_index in 0..IDENTITY_TABLE_COUNT {
             let table = tables.add(table_index * 1024);
             for entry in 0..1024 {
@@ -50,13 +58,24 @@ pub unsafe fn initialize() {
                 table.add(entry).write(physical | PRESENT | WRITABLE);
             }
             directory.add(table_index).write(table as u32 | PRESENT | WRITABLE);
+            if table_index == 0 || table_index == IDENTITY_TABLE_COUNT / 2 || table_index + 1 == IDENTITY_TABLE_COUNT {
+                crate::serial_write("i686 VM init: identity map progress\n");
+            }
         }
+        crate::serial_write("i686 VM init: identity map populated\n");
         let cr3 = directory as u32;
+        if cr3 & 0xFFF != 0 {
+            crate::serial_write("i686 VM init: ERROR page directory is not 4 KiB aligned\n");
+            return;
+        }
+        crate::serial_write("i686 VM init: loading CR3\n");
         core::arch::asm!("mov cr3, {}", in(reg) cr3, options(nostack, preserves_flags));
+        crate::serial_write("i686 VM init: CR3 loaded\n");
         let cr0: u32;
         core::arch::asm!("mov {}, cr0", out(reg) cr0, options(nomem, nostack, preserves_flags));
         core::arch::asm!("mov cr0, {}", in(reg) (cr0 | (1 << 31) | (1 << 16)), options(nostack, preserves_flags));
         ACTIVE = true;
+        crate::serial_write("i686 VM init: paging enabled\n");
     }
 }
 
