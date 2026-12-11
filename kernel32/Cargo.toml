@@ -14,3 +14,4 @@ bench = false
 [dependencies]
 rust-os-process-abi = { path = "../process-abi" }
 rust-os-app-model = { path = "../app-model" }
+rust-os-vfs = { path = "../vfs" }
