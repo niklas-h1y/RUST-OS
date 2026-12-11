@@ -478,14 +478,16 @@ unsafe fn init_mouse() {
 }
 
 fn filesystem_command(command: &str) -> bool {
-    use rust_os_vfs::{DirectoryEntry, NodeKind, MAX_FILE_SIZE, MAX_NODES};
+    use rust_os_vfs::{DirectoryEntry, NodeKind, MAX_FILE_SIZE};
     let (verb, rest) = match command.split_once(' ') { Some(v) => v, None => (command, "") };
     match verb {
         "ls" => {
             let path = if rest.is_empty() { "/" } else { rest };
-            let mut entries = [DirectoryEntry::EMPTY; MAX_NODES];
+            let mut entries = [DirectoryEntry::EMPTY; 8];
+            serial_write("Filesystem ls: reading directory.\\n");
             match rust_os_vfs::list(path, &mut entries) {
                 Ok(count) => {
+                    serial_write("Filesystem ls: directory read complete.\\n");
                     console_write(path); console_write("\n");
                     for entry in entries.iter().take(count) {
                         console_write(if entry.kind == NodeKind::Directory { "[DIR] " } else { "[FILE] " });
