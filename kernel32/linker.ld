@@ -18,5 +18,7 @@ SECTIONS
     *(.bss .bss.*)
     __bss_end = .;
   } :data
+  . = ALIGN(4K);
+  __kernel_end = .;
   /DISCARD/ : { *(.eh_frame .eh_frame.*) *(.comment) *(.note .note.*) }
 }
