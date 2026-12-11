@@ -35,9 +35,9 @@ fn banner() {
 }
 
 fn prompt() {
-    console::set_color(0x0a);
+    console::set_color(11);
     console::write_str("rustos");
-    console::set_color(0x0f);
+    console::set_color(8);
     console::write_str("> ");
 }
 
