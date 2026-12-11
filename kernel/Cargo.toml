@@ -5,8 +5,10 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 
-[lib]
+[[bin]]
+name = "rust-os-kernel"
 path = "src/main.rs"
-crate-type = ["staticlib"]
+test = false
+bench = false
 
 [dependencies]
