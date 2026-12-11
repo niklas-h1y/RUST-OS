@@ -37,12 +37,14 @@ files). Failed or still-running builds do not have downloadable artifacts.
 
 The kernel foundation and an early graphical desktop prototype are in
 place. Both independent x86_64 and i686 kernels render a 320x200 logical
-desktop with a taskbar, launcher icons, rounded demonstration windows, visible
-close buttons, PS/2 pointer hit-testing and a keyboard-accessible terminal.
-Terminal text is hidden when its window is closed. Files and Settings remain
-limited demonstration panels; these are not independent user-mode processes,
-and window dragging, focus/z-order, a compositor and native application
-execution remain future work. Process/syscall work and storage hardening
+desktop with a taskbar, launcher icons, rounded movable demonstration windows,
+title-bar controls, PS/2 pointer hit-testing and a keyboard-accessible
+terminal. Single-click launches windows; title bars can be dragged, and
+windows can be closed, minimized or maximized. Terminal text is drawn inside
+its window and hidden when it is closed. Only one window can be open at a time.
+Files and Settings remain limited demonstration panels; these are not
+independent user-mode processes. Multi-window focus/z-order, taskbar restore,
+a compositor and native application execution remain future work. Process/syscall work and storage hardening
 continue alongside the desktop. The shared no_std process ABI crate and
 validation tests exist; user-mode execution is still future work. See PLAN.md,
 docs/MOUSE_INPUT.md and docs/PROCESS_ABI.md. Each push rebuilds the relevant
