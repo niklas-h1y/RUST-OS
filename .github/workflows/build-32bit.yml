@@ -170,8 +170,7 @@ jobs:
           EFI_BIN="$(find target/i686-unknown-uefi/release -maxdepth 1 -type f -iname 'BOOTIA32.efi' -print -quit)"
           test -n "$EFI_BIN"
           cp "$EFI_BIN" dist/artifacts32/BOOTIA32.EFI
-          printf '%s
-' "RUST-OS i686 build" "Commit: $GITHUB_SHA" "Boot: BIOS floppy-emulation image + IA32 UEFI application" "BIOS kernel: flat i686 image loaded at 1 MiB and entered in protected mode" > dist/artifacts32/BUILD-INFO.txt
+          printf '%s\n' "RUST-OS i686 build" "Commit: $GITHUB_SHA" "Boot: BIOS floppy-emulation image + IA32 UEFI application" "BIOS kernel: flat i686 image loaded at 1 MiB and entered in protected mode" > dist/artifacts32/BUILD-INFO.txt
           (cd dist/artifacts32 && sha256sum rust-os-i686.iso kernel-i686.elf kernel-i686.bin BOOTIA32.EFI BUILD-INFO.txt > SHA256SUMS)
       - name: Upload complete 32-bit build bundle
         uses: actions/upload-artifact@v4
