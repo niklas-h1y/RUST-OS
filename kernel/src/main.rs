@@ -46,7 +46,7 @@ fn filesystem_command(command: &str) -> bool {
     use rust_os_vfs::{FsError, NodeKind, MAX_FILE_SIZE};
     let (verb, rest) = match command.split_once(' ') { Some(v) => v, None => (command, "") };
     match verb {
-        "ls" =>         "ls" => {
+        "ls" => {
             let path = if rest.is_empty() { "/" } else { rest };
             serial::write_str("Filesystem ls: reading directory.\n");
             match rust_os_vfs::list(path, |entry| {
@@ -60,7 +60,8 @@ fn filesystem_command(command: &str) -> bool {
                 }
                 Err(_) => console::write_line("Filesystem: cannot list that directory."),
             }
-        } if !rest.is_empty() => {
+        }
+        "mkdir" if !rest.is_empty() => {
             console::write_line(if rust_os_vfs::mkdir(rest).is_ok() { "Directory created." } else { "Filesystem: mkdir failed." });
         }
         "touch" if !rest.is_empty() => {
@@ -74,12 +75,10 @@ fn filesystem_command(command: &str) -> bool {
         "cat" if !rest.is_empty() => {
             let mut data = [0u8; MAX_FILE_SIZE];
             match rust_os_vfs::read_file(rest, &mut data) {
-                Ok(len) => {
-                    match core::str::from_utf8(&data[..len]) {
-                        Ok(text) => console::write_line(text),
-                        Err(_) => console::write_line("File is not UTF-8 text."),
-                    }
-                }
+                Ok(len) => match core::str::from_utf8(&data[..len]) {
+                    Ok(text) => console::write_line(text),
+                    Err(_) => console::write_line("File is not UTF-8 text."),
+                },
                 Err(FsError::NotFound) => console::write_line("File not found."),
                 Err(_) => console::write_line("Filesystem: cannot read that file."),
             }
