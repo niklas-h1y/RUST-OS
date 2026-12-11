@@ -50,7 +50,7 @@ jobs:
           mmd -i dist/iso32/EFI/efiboot.img ::/EFI
           mmd -i dist/iso32/EFI/efiboot.img ::/EFI/BOOT
           mcopy -i dist/iso32/EFI/efiboot.img dist/iso32/EFI/BOOT/BOOTIA32.EFI ::/EFI/BOOT/BOOTIA32.EFI
-          xorriso -as mkisofs -R -J -V RUSTOS32 -o dist/rust-os-i686.iso -b boot/bios.img -no-emul-boot -boot-load-size 4 -boot-info-table -eltorito-alt-boot -e EFI/efiboot.img -no-emul-boot dist/iso32
+          xorriso -as mkisofs -R -J -V RUSTOS32 -o dist/rust-os-i686.iso -b boot/bios.img -no-emul-boot -boot-load-size 4 -eltorito-alt-boot -e EFI/efiboot.img -no-emul-boot dist/iso32
       - name: Upload 32-bit kernel ELF
         uses: actions/upload-artifact@v4
         with:
