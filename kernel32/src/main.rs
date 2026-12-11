@@ -317,6 +317,7 @@ fn desktop_initialize() {
     fill_rect(200, 47, 16, 15, 13); vga_write("SETTINGS", 10, 22, 15);
     rounded_panel(0, 181, 320, 19, 0, 4);
     vga_write("RUST-OS", 23, 2, 11); vga_write("READY", 23, 34, 7);
+    serial_write("Graphical desktop: rounded i686 launcher UI initialized.\\n");
 }
 fn mouse_handle_byte(byte: u8) {
     // IRQ12 is the only writer of the packet buffer and index. The first
