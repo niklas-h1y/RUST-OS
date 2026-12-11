@@ -61,8 +61,25 @@ unsafe fn allocate_table() -> Option<u64> {
         let _ = memory::free_page(page);
         return None;
     }
+    let cr0: u64;
+    let cr4: u64;
+    unsafe {
+        core::arch::asm!("mov {}, cr0", out(reg) cr0, options(nomem, nostack, preserves_flags));
+        core::arch::asm!("mov {}, cr4", out(reg) cr4, options(nomem, nostack, preserves_flags));
+    }
+    crate::serial::write_str("VM table: CR0=0x");
+    crate::serial::write_hex_u64(cr0);
+    crate::serial::write_str(" CR4=0x");
+    crate::serial::write_hex_u64(cr4);
+    crate::serial::write_str("\\nVM table: probe read\\n");
+    unsafe { let _ = core::ptr::read_volatile(page as *const u64); }
+    crate::serial::write_str("VM table: probe write\\n");
+    unsafe { core::ptr::write_volatile(page as *mut u64, 0); }
+    crate::serial::write_str("VM table: probe readback\\n");
+    unsafe { let _ = core::ptr::read_volatile(page as *const u64); }
+    crate::serial::write_str("VM table: memset begin\\n");
     unsafe { core::ptr::write_bytes(page as *mut u8, 0, PAGE_SIZE as usize); }
-    crate::serial::write_str("VM table: page cleared\n");
+    crate::serial::write_str("VM table: page cleared\\n");
     Some(page)
 }
 
