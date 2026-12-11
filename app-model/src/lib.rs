@@ -198,6 +198,7 @@ mod tests {
             let manifest = VALID.replace("bin/paint.elf", path);
             assert_eq!(parse_manifest(&manifest), Err(ManifestError::InvalidEntry));
         }
+        assert_eq!(parse_manifest(&VALID.replace("bin/paint.elf", "")), Err(ManifestError::InvalidLine));
     }
 
     #[test]
