@@ -36,8 +36,11 @@ files). Failed or still-running builds do not have downloadable artifacts.
 ## Current implementation status
 
 - Freestanding x86_64 and i686 Rust kernel crates.
-- x86_64 kernel with VGA text console, polling PS/2 keyboard, and first
-  interactive shell (help, about, version, clear, info).
+- x86_64 kernel with VGA text console, polling PS/2 keyboard, and an
+  interactive shell (help, about, version, clear, info, memory).
+- Versioned BIOS boot-information ABI with E820 memory-map handoff.
+- Rust x86_64 physical page bitmap allocator for the first identity-mapped
+  GiB; low firmware memory and the kernel image are reserved.
 - Custom legacy BIOS two-stage loader for x86_64: disk reads, protected-mode
   and long-mode transition, identity page tables, ELF segment loading, and
   kernel entry handoff.
