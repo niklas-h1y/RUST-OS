@@ -145,8 +145,8 @@ system's source, assets or exact interface. The references below describe
 product direction, not code or asset sources.
 
 ### First visible desktop milestone — x86_64 first
-- [ ] Add a BIOS boot graphics-mode/framebuffer handoff with validated dimensions, pitch and pixel format.
-- [ ] Add safe Rust framebuffer drawing primitives and a readable built-in bitmap font.
+- [x] Add an x86_64 BIOS VBE 1024x768x24 framebuffer handoff with validated dimensions and pitch.
+- [x] Add scaled Rust framebuffer drawing primitives using the built-in BIOS bitmap font.
 - [ ] Render a complete desktop screen with original wallpaper/background, taskbar, system status and **75 × 75 px default icons**.
 - [ ] Add keyboard navigation and a working launcher; keep a keyboard route back to diagnostics.
 - [ ] Boot the graphical screen automatically in QEMU and verify framebuffer output in CI.
@@ -208,7 +208,7 @@ Both kernels now have PS/2 auxiliary-port packet decoding, IRQ12 routing, bounde
 
 
 ### Desktop refresh — x86_64 first (in progress)
-The x86_64 VGA desktop now has rounded launcher and panel rendering, a dark
+The x86_64 1024x768 VBE framebuffer desktop now has scaled rounded launcher and panel rendering, a dark
 default palette, and selectable Light, Dark, Red, Neon, Cyber, Blue and
 Moonlight palettes. Settings currently exposes theme selection, cursor size
 and taskbar visibility. A double-click on Files, Terminal or Settings opens a
@@ -216,4 +216,4 @@ kernel-resident demonstration panel; this is not native process execution.
 The graphical startup banner was moved to serial output so boot diagnostics do
 not remain painted over the desktop. The i686 desktop has not yet received this
 visual refresh. Theme persistence, broader hardware/display settings, real app
-launching, and higher-resolution framebuffer support remain future work.
+launching, persistence, native high-DPI layout, and i686 VBE support remain future work.
