@@ -10,6 +10,7 @@ mod interrupts;
 mod heap;
 mod memory;
 mod serial;
+mod pci;
 
 use core::panic::PanicInfo;
 use core::alloc::{GlobalAlloc, Layout};
@@ -73,7 +74,8 @@ fn execute(line:&[u8]) {
             console::write_line("Memory: Rust physical page bitmap allocator");
             console::write_line("CPU: kernel GDT, TSS and double-fault IST stack");
             console::write_line("Interrupts: IDT, PIC and 100 Hz PIT");
-            console::write_line("Heap: one physical page per allocation (up to 4 KiB)");
+            console::write_line("Heap: contiguous multi-page allocation; small objects are page-backed");
+            console::write_line("Hardware: PCI configuration-space discovery");
         },
         "ticks"=>{
             console::write_str("Timer ticks: ");
@@ -144,14 +146,25 @@ pub extern "C" fn _start(boot_info_address:u64)->! {
         }
     }
 
-    let layout=Layout::from_size_align(64,8).unwrap();
+    let layout=Layout::from_size_align(8192,8).unwrap();
     let test=unsafe{GLOBAL_ALLOCATOR.alloc(layout)};
     if test.is_null() {
         serial::write_str("FATAL: page-backed heap smoke test failed.\n");
         loop{unsafe{core::arch::asm!("cli; hlt",options(nomem,nostack));}}
     }
     unsafe{GLOBAL_ALLOCATOR.dealloc(test,layout);}
-    serial::write_str("Page-backed heap allocation test: OK\n");
+    serial::write_str("Multi-page heap allocation test: OK\n");
+    if let Some(run)=memory::allocate_pages(3) {
+        if !memory::free_pages(run,3) || memory::free_pages(run,3) {
+            serial::write_str("FATAL: physical page ownership test failed.\n");
+            loop{unsafe{core::arch::asm!("cli; hlt",options(nomem,nostack));}}
+        }
+        serial::write_str("Physical page ownership/double-free test: OK\n");
+    } else {
+        serial::write_str("FATAL: contiguous physical allocation test failed.\n");
+        loop{unsafe{core::arch::asm!("cli; hlt",options(nomem,nostack));}}
+    }
+    let _=pci::discover();
 
     interrupts::initialize();
     serial::write_str("x86_64 GDT/TSS, IDT, PIC and 100 Hz PIT online.\n");
