@@ -68,12 +68,42 @@ jobs:
           mmd -i dist/iso32/EFI/efiboot.img ::/EFI/BOOT
           mcopy -i dist/iso32/EFI/efiboot.img dist/iso32/EFI/BOOT/BOOTIA32.EFI ::/EFI/BOOT/BOOTIA32.EFI
           xorriso -as mkisofs -R -J -V RUSTOS32 -o dist/rust-os-i686.iso -b boot/bios.img -c boot/boot.cat -boot-load-size 4 -eltorito-alt-boot -e EFI/efiboot.img -no-emul-boot dist/iso32
-      - name: Test 32-bit BIOS kernel handoff in QEMU
+      - name: Test 32-bit BIOS boot, timer and keyboard shell in QEMU
         shell: bash
         run: |
           set -euo pipefail
+          rm -f dist/qemu-monitor.sock
           set +e
-          timeout 10s qemu-system-i386 -machine pc -m 128M -cdrom dist/rust-os-i686.iso -boot d -display none -serial file:dist/qemu-i686-serial.log -monitor none -no-reboot -no-shutdown
+          timeout 10s qemu-system-i386 -machine pc -m 128M -cdrom dist/rust-os-i686.iso -boot d -display none -serial file:dist/qemu-i686-serial.log -monitor unix:dist/qemu-monitor.sock,server,nowait -no-reboot -no-shutdown &
+          qemu_pid=$!
+          set -e
+          python3 - <<'PY'
+          import os, socket, time
+          serial = "dist/qemu-i686-serial.log"
+          monitor = "dist/qemu-monitor.sock"
+          deadline = time.time() + 7
+          while time.time() < deadline:
+              try:
+                  with open(serial, "r", errors="ignore") as f:
+                      ready = "RUST-OS> " in f.read()
+              except FileNotFoundError:
+                  ready = False
+              if ready and os.path.exists(monitor):
+                  break
+              time.sleep(0.1)
+          else:
+              raise SystemExit("kernel did not reach the interactive keyboard prompt")
+          s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+          s.connect(monitor)
+          time.sleep(0.2)
+          for key in ["h", "e", "l", "p", "ret"]:
+              s.sendall(("sendkey " + key + "\n").encode())
+              time.sleep(0.15)
+          time.sleep(0.5)
+          s.close()
+          PY
+          set +e
+          wait "$qemu_pid"
           qemu_status=$?
           set -e
           if [ "$qemu_status" -ne 124 ]; then
@@ -86,6 +116,8 @@ jobs:
           grep -F "Independent i686 kernel entry reached." dist/qemu-i686-serial.log
           grep -F "IDT exception gates: OK" dist/qemu-i686-serial.log
           grep -F "PIT timer interrupt: OK (100 ticks)" dist/qemu-i686-serial.log
+          grep -F "PS/2 keyboard IRQ1: ready" dist/qemu-i686-serial.log
+          grep -F "Commands: help, about, version, ticks, clear" dist/qemu-i686-serial.log
       - name: Upload 32-bit kernel ELF
         uses: actions/upload-artifact@v4
         with:
