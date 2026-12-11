@@ -369,7 +369,7 @@ fn shell() -> ! {
             match b {
                 10 => {
                     console_write("\n");
-                    if &line[..len] == b"help" { console_write("Commands: help, about, version, ticks, pci, clear, fault\n"); }
+                    if &line[..len] == b"help" { console_write("Commands: help, about, version, ticks, pci, clear, layout, fault\n"); }
                     else if &line[..len] == b"pci" {
                         console_write("PCI devices detected: ");
                         let mut n=PCI_DEVICES.load(Ordering::Relaxed); let mut d=[0u8;10]; let mut k=0;
@@ -378,6 +378,9 @@ fn shell() -> ! {
                         while k>0 {k-=1;console_put(d[k]);}
                         console_write("\n");
                     }
+                    else if &line[..len] == b"layout" { console_write(if KEY_LAYOUT.load(Ordering::Relaxed) == 1 { "Keyboard layout: German (ASCII transliteration)\n" } else { "Keyboard layout: US English\n" }); }
+                    else if &line[..len] == b"layout us" { KEY_LAYOUT.store(0, Ordering::Relaxed); console_write("Keyboard layout set to US English.\n"); }
+                    else if &line[..len] == b"layout de" { KEY_LAYOUT.store(1, Ordering::Relaxed); console_write("Keyboard layout set to German (ASCII transliteration).\n"); }
                     else if &line[..len] == b"about" { console_write("RUST-OS is an original Rust-based OS.\n"); }
                     else if &line[..len] == b"version" { console_write("RUST-OS i686 kernel 0.2.0\n"); }
                     else if &line[..len] == b"ticks" {
