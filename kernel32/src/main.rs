@@ -149,6 +149,7 @@ fn pci_discover()->u32 {
     while n>0 {digits[len]=b'0'+(n%10)as u8;n/=10;len+=1;}
     while len>0 {len-=1;serial_byte(digits[len]);}
     serial_write("\n");
+    PCI_DEVICES.store(found, Ordering::Relaxed);
     found
 }
 
