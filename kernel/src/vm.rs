@@ -1,0 +1,238 @@
+//! x86_64 four-level page-table manager.
+//! Bootstrap 2 MiB identity mappings are split lazily when a 4 KiB mapping is
+//! requested. Page-table pages and optionally data frames have explicit owners.
+use core::sync::atomic::{AtomicBool, Ordering};
+use crate::memory;
+
+const PAGE_SIZE: u64 = 4096;
+const PRESENT: u64 = 1;
+const WRITABLE: u64 = 1 << 1;
+const USER: u64 = 1 << 2;
+const HUGE: u64 = 1 << 7;
+const OWNED: u64 = 1 << 9;
+const ADDRESS_MASK: u64 = 0x000F_FFFF_FFFF_F000;
+const HUGE_2M_MASK: u64 = 0x000F_FFFF_FFE0_0000;
+const HUGE_1G_MASK: u64 = 0x000F_FFFF_C000_0000;
+static LOCK: AtomicBool = AtomicBool::new(false);
+
+struct Guard { restore_interrupts: bool }
+impl Guard {
+    fn acquire() -> Self {
+        let flags: u64;
+        unsafe {
+            core::arch::asm!("pushfq", "pop {}", out(reg) flags, options(nomem, preserves_flags));
+            core::arch::asm!("cli", options(nomem, nostack));
+        }
+        while LOCK.compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed).is_err() {
+            core::hint::spin_loop();
+        }
+        Self { restore_interrupts: flags & (1 << 9) != 0 }
+    }
+}
+impl Drop for Guard {
+    fn drop(&mut self) {
+        LOCK.store(false, Ordering::Release);
+        if self.restore_interrupts {
+            unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
+        }
+    }
+}
+
+fn current_root() -> *mut u64 {
+    let cr3: u64;
+    unsafe { core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nomem, nostack, preserves_flags)); }
+    (cr3 & ADDRESS_MASK) as *mut u64
+}
+fn table_pointer(entry: u64) -> *mut u64 { (entry & ADDRESS_MASK) as *mut u64 }
+
+unsafe fn allocate_table() -> Option<u64> {
+    let page = memory::allocate_page()?;
+    unsafe { core::ptr::write_bytes(page as *mut u8, 0, PAGE_SIZE as usize); }
+    Some(page)
+}
+
+unsafe fn split_1g(entry_slot: *mut u64) -> Option<*mut u64> {
+    unsafe {
+        let old = entry_slot.read();
+        let base = old & HUGE_1G_MASK;
+        let flags = (old & 0xFFF & !HUGE) | HUGE | PRESENT;
+        let page = allocate_table()?;
+        let directory = page as *mut u64;
+        for index in 0..512 {
+            directory.add(index).write(base + index as u64 * 0x20_0000 | flags);
+        }
+        entry_slot.write(page | PRESENT | WRITABLE | OWNED);
+        Some(directory)
+    }
+}
+
+unsafe fn split_2m(entry_slot: *mut u64) -> Option<*mut u64> {
+    unsafe {
+        let old = entry_slot.read();
+        let base = old & HUGE_2M_MASK;
+        // Bit 7 is PS in a PDE but PAT in a PTE; do not carry it across.
+        let flags = (old & 0xFFF & !HUGE) | PRESENT;
+        let page = allocate_table()?;
+        let table = page as *mut u64;
+        for index in 0..512 {
+            table.add(index).write(base + index as u64 * PAGE_SIZE | flags);
+        }
+        entry_slot.write(page | PRESENT | WRITABLE | OWNED);
+        Some(table)
+    }
+}
+
+unsafe fn ensure_child(entry_slot: *mut u64) -> Option<*mut u64> {
+    unsafe {
+        let mut entry = entry_slot.read();
+        if entry & PRESENT == 0 {
+            let page = allocate_table()?;
+            entry = page | PRESENT | WRITABLE | OWNED;
+            entry_slot.write(entry);
+        }
+        Some(table_pointer(entry))
+    }
+}
+
+fn canonical(address: u64) -> bool {
+    let upper = address >> 48;
+    let sign = (address >> 47) & 1;
+    if sign == 0 { upper == 0 } else { upper == 0xFFFF }
+}
+
+/// Map an existing physical page. The caller retains responsibility for it.
+pub fn map_page(virtual_address: u64, physical_address: u64, flags: u64) -> bool {
+    if virtual_address % PAGE_SIZE != 0 || physical_address % PAGE_SIZE != 0
+        || !canonical(virtual_address) || physical_address >= 0x4000_0000 { return false; }
+    let _guard = Guard::acquire();
+    unsafe {
+        let pml4 = current_root();
+        let pml4_slot = pml4.add(((virtual_address >> 39) & 0x1FF) as usize);
+        let Some(pdpt) = ensure_child(pml4_slot) else { return false; };
+        let pdpt_slot = pdpt.add(((virtual_address >> 30) & 0x1FF) as usize);
+        let pd = if pdpt_slot.read() & HUGE != 0 {
+            let Some(split) = split_1g(pdpt_slot) else { return false; };
+            split
+        } else {
+            let Some(child) = ensure_child(pdpt_slot) else { return false; };
+            child
+        };
+        let pd_slot = pd.add(((virtual_address >> 21) & 0x1FF) as usize);
+        let pt = if pd_slot.read() & HUGE != 0 {
+            let Some(split) = split_2m(pd_slot) else { return false; };
+            split
+        } else {
+            let Some(child) = ensure_child(pd_slot) else { return false; };
+            child
+        };
+        let pte = pt.add(((virtual_address >> 12) & 0x1FF) as usize);
+        if pte.read() & PRESENT != 0 { return false; }
+        pte.write((physical_address & ADDRESS_MASK) | PRESENT | (flags & (WRITABLE | USER)));
+        core::arch::asm!("invlpg [{}]", in(reg) virtual_address, options(nostack, preserves_flags));
+    }
+    true
+}
+
+/// Allocate a frame and map it with allocator ownership attached to the PTE.
+pub fn map_owned_page(virtual_address: u64, flags: u64) -> bool {
+    let Some(physical) = memory::allocate_page() else { return false; };
+    if !map_page(virtual_address, physical, flags) {
+        let _ = memory::free_page(physical);
+        return false;
+    }
+    let _guard = Guard::acquire();
+    unsafe {
+        let pml4 = current_root();
+        let pdpt = table_pointer(pml4.add(((virtual_address >> 39) & 0x1FF) as usize).read());
+        let pd = table_pointer(pdpt.add(((virtual_address >> 30) & 0x1FF) as usize).read());
+        let pt = table_pointer(pd.add(((virtual_address >> 21) & 0x1FF) as usize).read());
+        let pte = pt.add(((virtual_address >> 12) & 0x1FF) as usize);
+        pte.write(pte.read() | OWNED);
+    }
+    true
+}
+
+pub fn translate(virtual_address: u64) -> Option<u64> {
+    if !canonical(virtual_address) { return None; }
+    let _guard = Guard::acquire();
+    unsafe {
+        let pml4 = current_root();
+        let e4 = pml4.add(((virtual_address >> 39) & 0x1FF) as usize).read();
+        if e4 & PRESENT == 0 { return None; }
+        let pdpt = table_pointer(e4);
+        let e3 = pdpt.add(((virtual_address >> 30) & 0x1FF) as usize).read();
+        if e3 & PRESENT == 0 { return None; }
+        if e3 & HUGE != 0 { return Some((e3 & HUGE_1G_MASK) | (virtual_address & 0x3FFF_FFFF)); }
+        let pd = table_pointer(e3);
+        let e2 = pd.add(((virtual_address >> 21) & 0x1FF) as usize).read();
+        if e2 & PRESENT == 0 { return None; }
+        if e2 & HUGE != 0 { return Some((e2 & HUGE_2M_MASK) | (virtual_address & 0x1F_FFFF)); }
+        let pt = table_pointer(e2);
+        let e1 = pt.add(((virtual_address >> 12) & 0x1FF) as usize).read();
+        if e1 & PRESENT == 0 { return None; }
+        Some((e1 & ADDRESS_MASK) | (virtual_address & 0xFFF))
+    }
+}
+
+unsafe fn table_empty(table: *mut u64) -> bool {
+    unsafe {
+        for index in 0..512 { if table.add(index).read() & PRESENT != 0 { return false; } }
+        true
+    }
+}
+
+/// Remove a 4 KiB mapping. Allocator-owned data and empty owned page tables
+/// are returned to the physical allocator; bootstrap page tables are retained.
+pub fn unmap_page(virtual_address: u64) -> bool {
+    if virtual_address % PAGE_SIZE != 0 || !canonical(virtual_address) { return false; }
+    let _guard = Guard::acquire();
+    unsafe {
+        let pml4 = current_root();
+        let pml4_slot = pml4.add(((virtual_address >> 39) & 0x1FF) as usize);
+        let e4 = pml4_slot.read();
+        if e4 & PRESENT == 0 { return false; }
+        let pdpt = table_pointer(e4);
+        let pdpt_slot = pdpt.add(((virtual_address >> 30) & 0x1FF) as usize);
+        let e3 = pdpt_slot.read();
+        if e3 & PRESENT == 0 || e3 & HUGE != 0 { return false; }
+        let pd = table_pointer(e3);
+        let pd_slot = pd.add(((virtual_address >> 21) & 0x1FF) as usize);
+        let e2 = pd_slot.read();
+        if e2 & PRESENT == 0 || e2 & HUGE != 0 { return false; }
+        let pt = table_pointer(e2);
+        let pte_slot = pt.add(((virtual_address >> 12) & 0x1FF) as usize);
+        let pte = pte_slot.read();
+        if pte & PRESENT == 0 { return false; }
+        pte_slot.write(0);
+        core::arch::asm!("invlpg [{}]", in(reg) virtual_address, options(nostack, preserves_flags));
+        if pte & OWNED != 0 { let _ = memory::free_page(pte & ADDRESS_MASK); }
+
+        if e2 & OWNED != 0 && table_empty(pt) {
+            pd_slot.write(0);
+            let _ = memory::free_page(e2 & ADDRESS_MASK);
+        }
+        if e3 & OWNED != 0 && table_empty(pd) {
+            pdpt_slot.write(0);
+            let _ = memory::free_page(e3 & ADDRESS_MASK);
+        }
+        if e4 & OWNED != 0 && table_empty(pdpt) {
+            pml4_slot.write(0);
+            let _ = memory::free_page(e4 & ADDRESS_MASK);
+        }
+    }
+    true
+}
+
+pub unsafe fn run_stress_test() -> bool {
+    unsafe {
+        let before = memory::free_page_count();
+        const TEST_VIRTUAL: u64 = 0xFFFF_8000_0000_0000;
+        if !map_owned_page(TEST_VIRTUAL, WRITABLE) { return false; }
+        let Some(physical) = translate(TEST_VIRTUAL) else { return false; };
+        (TEST_VIRTUAL as *mut u64).write(0x5255_5354_4F53_3634);
+        if (TEST_VIRTUAL as *const u64).read() != 0x5255_5354_4F53_3634 { return false; }
+        if physical % PAGE_SIZE != 0 || !unmap_page(TEST_VIRTUAL) { return false; }
+        if translate(TEST_VIRTUAL).is_some() || unmap_page(TEST_VIRTUAL) { return false; }
+        memory::free_page_count() == before
+    }
+}
