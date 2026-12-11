@@ -32,14 +32,17 @@
 - [x] Replace x86_64 polling keyboard input with an IRQ-fed queue.
 - [x] Add a page-backed kernel global allocator and boot-time allocation/deallocation smoke test.
 - [x] Add serial panic diagnostics and a VGA panic banner.
-- [ ] Add multi-page and sub-page allocation, interrupt-safe ownership and allocator hardening.
-- [ ] Add automated x86_64 QEMU keyboard-scancode injection tests.
+- [x] Add contiguous multi-page allocation and allocation-ownership/double-free checks.
+- [ ] Add a reclaiming sub-page allocator and interrupt-safe allocator synchronization.
+- [ ] Add automated x86_64 QEMU keyboard-scancode injection tests (CI validation pending).
 - [ ] Add general kernel virtual-memory mappings and page-table ownership.
+- [x] Add Rust PCI configuration-space discovery to both x86_64 and i686 kernels.
 
 The x86_64 physical allocator manages page frames below 1 GiB, matching the
-current BIOS identity map. The initial global allocator dedicates one physical
-page to each allocation (up to 4 KiB). This is a deliberately small, single-core
-ring-0 foundation; SMP-safe synchronization, advanced allocation, and general
+current BIOS identity map. It supports contiguous page runs and records
+allocator ownership; the global allocator supports multi-page requests. Small
+allocations still consume a whole page. The kernel remains single-core and
+ring-0; interrupt-safe synchronization, sub-page allocation, and general
 virtual memory are subsequent hardening work.
 
 ## Milestone 0.3 — Hardware and core services
