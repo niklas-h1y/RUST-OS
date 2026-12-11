@@ -43,7 +43,7 @@ validation before it is checked off.
 | Keyboard input tests | QEMU-injected shell command validated | QEMU-injected shell commands validated |
 | PCI discovery | Implemented | Implemented |
 | Storage/filesystem | Not started | Not started |
-| Graphical desktop and native apps | Not started | Not started |
+| Graphical desktop and native apps | Early themed desktop, rounded panels and double-click demo panels (build validation pending) | Legacy desktop; theme and double-click parity pending |
 
 The two kernels remain separate architecture implementations. A feature is
 only marked complete for an architecture after its own build and relevant
@@ -205,3 +205,15 @@ Both kernels now have PS/2 auxiliary-port packet decoding, IRQ12 routing, bounde
 - Keep the i686 kernel as a separate architecture track.
 - The early graphical desktop milestone may run in kernel space before user processes and storage exist; full app execution and persistence must use the later process/filesystem foundations.
 - Check off a task only after the implementation is committed and validated.
+
+
+### Desktop refresh — x86_64 first (in progress)
+The x86_64 VGA desktop now has rounded launcher and panel rendering, a dark
+default palette, and selectable Light, Dark, Red, Neon, Cyber, Blue and
+Moonlight palettes. Settings currently exposes theme selection, cursor size
+and taskbar visibility. A double-click on Files, Terminal or Settings opens a
+kernel-resident demonstration panel; this is not native process execution.
+The graphical startup banner was moved to serial output so boot diagnostics do
+not remain painted over the desktop. The i686 desktop has not yet received this
+visual refresh. Theme persistence, broader hardware/display settings, real app
+launching, and higher-resolution framebuffer support remain future work.
