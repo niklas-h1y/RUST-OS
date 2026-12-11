@@ -27,6 +27,10 @@ SECTIONS
     .data ALIGN(0x1000) :
     {
         *(.data .data.*)
+        *(.data.rel.ro .data.rel.ro.*)
+        *(.got .got.*)
+        *(.got.plt .got.plt.*)
+        *(.igot.plt .igot.plt.*)
     } :data
 
     .bss ALIGN(0x1000) (NOLOAD) :
