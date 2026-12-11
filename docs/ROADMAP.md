@@ -74,14 +74,15 @@ graphical shell, while those systems continue in parallel.
 
 ## Milestone 0.6 — Interactive desktop and native apps
 
-A first interactive desktop prototype now exists independently in both kernel
-tracks: double-click launcher panels, basic file-row selection, an x86_64
-theme selector, close buttons, and a terminal that is not painted while closed.
-Typing at the desktop opens the terminal for keyboard-only recovery. This is
-still a kernel-rendered prototype, not a completed window manager: dragging,
-focus/z-order, a compositor and native application processes remain open work.
+A more usable kernel-rendered desktop prototype now exists independently in
+both kernel tracks: single-click launcher panels, selectable file rows,
+appearance settings, a save-under software pointer, title-bar dragging, and
+close/minimize/maximize controls. The terminal is rendered inside its window
+and typing at the desktop opens it for keyboard-only recovery. This remains a
+single-window demonstration manager, not a completed desktop environment.
 
-- [ ] Add mouse input, cursor, focus handling and basic movable windows.
+- [x] Add basic mouse input, cursor rendering and movable demonstration windows.
+- [ ] Add multiple simultaneous windows, focus/z-order and taskbar restoration.
 - [ ] Add lightweight window composition and desktop settings.
 - [ ] Add the native process/app lifecycle and connect apps to kernel services.
 - [ ] Build Explorer, Terminal, Settings and Rust Installer as native Rust apps.
