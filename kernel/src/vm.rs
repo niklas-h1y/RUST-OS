@@ -4,6 +4,8 @@
 use core::sync::atomic::{AtomicBool, Ordering};
 use crate::memory;
 
+extern "C" { static __kernel_end: u8; }
+
 const PAGE_SIZE: u64 = 4096;
 const PRESENT: u64 = 1;
 const WRITABLE: u64 = 1 << 1;
@@ -49,7 +51,16 @@ unsafe fn allocate_table() -> Option<u64> {
     if memory::lock_is_held() { crate::serial::write_str("VM table: memory lock already held\n"); }
     crate::serial::write_str("VM table: request physical page\n");
     let page = memory::allocate_page()?;
-    crate::serial::write_str("VM table: physical page acquired\n");
+    crate::serial::write_str("VM table: physical page acquired at 0x");
+    crate::serial::write_hex_u64(page);
+    crate::serial::write_str("; kernel end 0x");
+    crate::serial::write_hex_u64(core::ptr::addr_of!(__kernel_end) as u64);
+    crate::serial::write_str("\n");
+    if page >= 0x4000_0000 {
+        crate::serial::write_str("VM table: frame outside bootstrap identity map\n");
+        let _ = memory::free_page(page);
+        return None;
+    }
     unsafe { core::ptr::write_bytes(page as *mut u8, 0, PAGE_SIZE as usize); }
     crate::serial::write_str("VM table: page cleared\n");
     Some(page)
