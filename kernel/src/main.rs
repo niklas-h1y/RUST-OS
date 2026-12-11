@@ -7,10 +7,15 @@
 
 mod console;
 mod keyboard;
+mod interrupts;
+mod heap;
 mod memory;
 mod serial;
 
 use core::panic::PanicInfo;
+
+#[global_allocator]
+static GLOBAL_ALLOCATOR: heap::PageHeap = heap::PageHeap;
 use rust_os_boot_core::BootInfo;
 
 const VERSION: &str = "0.1.0";
@@ -51,6 +56,7 @@ fn execute(line: &[u8]) {
             console::write_line("  clear    Clear the display");
             console::write_line("  info     Show current kernel features");
             console::write_line("  memory   Show physical memory allocator status");
+            console::write_line("  ticks    Show timer interrupt count");
         }
         "about" => {
             console::write_line("RUST-OS is an original operating system written in Rust.");
@@ -65,10 +71,16 @@ fn execute(line: &[u8]) {
             console::write_line("Architecture: x86_64");
             console::write_line("Execution: freestanding, no_std, ring 0");
             console::write_line("Console: VGA text mode (80x25)");
-            console::write_line("Input: polling PS/2 set-1 keyboard");
+            console::write_line("Input: IRQ1 PS/2 set-1 keyboard queue");
             console::write_line("Boot info: versioned BIOS E820 handoff");
             console::write_line("Memory: Rust physical page bitmap allocator");
-            console::write_line("Interrupts: not implemented yet");
+            console::write_line("Interrupts: x86_64 IDT, PIC and 100 Hz PIT");
+            console::write_line("Heap: page-backed global allocator (one page per allocation)");
+        }
+        "ticks" => {
+            console::write_str("Timer ticks: ");
+            console::write_u32(interrupts::ticks() as u32);
+            console::write_line("");
         }
         "memory" => {
             console::write_str("Managed physical pages: ");
@@ -120,7 +132,7 @@ fn shell() -> ! {
                 _ => {}
             }
         } else {
-            core::hint::spin_loop();
+            unsafe { core::arch::asm!("hlt", options(nomem, nostack)); }
         }
     }
 }
@@ -145,6 +157,9 @@ pub extern "C" fn _start(boot_info_address: u64) -> ! {
         }
     }
 
+    interrupts::initialize();
+    serial::write_str("x86_64 IDT, PIC and 100 Hz PIT online.\n");
+    serial::write_str("PS/2 keyboard IRQ1 enabled.\n");
     banner();
     shell()
 }
