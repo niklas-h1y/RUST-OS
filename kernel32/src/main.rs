@@ -321,6 +321,7 @@ fn vga_write(text: &str, row: usize, column: usize, color: u8) {
     }
 }
 fn desktop_initialize() {
+    cursor_restore();
     unsafe { ACTIVE_WINDOW = 0; }
     fill_rect(0, 0, SCREEN_W, SCREEN_H, 1);
     fill_rect(0, 0, SCREEN_W, 184, 2);
@@ -389,36 +390,57 @@ fn mouse_take_click() -> Option<(usize, usize, u8)> {
         buttons,
     ))
 }
-fn cursor_toggle(x: usize, y: usize) {
-    for (dx,dy) in [(0isize,0isize),(1,1),(2,2),(3,3),(4,4),(1,0),(2,0),(3,0),(1,2),(2,3),(3,4)] {
-        let px=x as isize+dx; let py=y as isize+dy;
-        if px<0 || py<0 || px>=SCREEN_W as isize || py>=SCREEN_H as isize { continue; }
-        if FB_VBE.load(Ordering::Relaxed) {
-            let base=FB_BASE.load(Ordering::Relaxed) as *mut u8;
-            let pitch=FB_PITCH.load(Ordering::Relaxed) as usize;
-            let ox=32+px as usize*3; let oy=84+py as usize*3;
-            for sy in 0..3 { for sx in 0..3 {
-                let p=unsafe{base.add((oy+sy)*pitch+(ox+sx)*3)};
-                for channel in 0..3 {
-                    let value=unsafe{core::ptr::read_volatile(p.add(channel))};
-                    unsafe{core::ptr::write_volatile(p.add(channel),value^0xFF);}
-                }
+const CURSOR_POINTS:[(usize,usize);15]=[(0,0),(0,1),(0,2),(0,3),(0,4),(1,1),(1,2),(1,3),(1,4),(2,2),(2,3),(2,4),(3,3),(3,4),(4,4)];
+static mut CURSOR_SAVED:bool=false;
+static mut CURSOR_X:usize=0;
+static mut CURSOR_Y:usize=0;
+static mut CURSOR_BACKUP:[[u8;4];15*16]=[[0;4];15*16];
+fn cursor_restore(){
+    unsafe{
+        if !CURSOR_SAVED{return;}
+        let base=FB_BASE.load(Ordering::Relaxed) as *mut u8;
+        let pitch=FB_PITCH.load(Ordering::Relaxed) as usize;
+        let vbe=FB_VBE.load(Ordering::Relaxed);
+        let scale=if vbe{3}else{1};let bytes=if vbe{3}else{1};
+        for(i,(dx,dy))in CURSOR_POINTS.iter().copied().enumerate(){
+            let x=CURSOR_X+dx;let y=CURSOR_Y+dy;
+            if x>=SCREEN_W||y>=SCREEN_H{continue;}
+            let ox=if vbe{32+x*3}else{x};let oy=if vbe{84+y*3}else{y};
+            for sy in 0..scale{for sx in 0..scale{
+                let p=base.add((oy+sy)*pitch+(ox+sx)*bytes);
+                for b in 0..bytes{core::ptr::write_volatile(p.add(b),CURSOR_BACKUP[i*16+sy*4+sx][b]);}
             }}
-        } else {
-            let p=unsafe{(FB_BASE.load(Ordering::Relaxed) as *mut u8).add(py as usize*SCREEN_W+px as usize)};
-            let old=unsafe{core::ptr::read_volatile(p)};
-            unsafe{core::ptr::write_volatile(p,old^0xFF);}
         }
+        CURSOR_SAVED=false;
     }
+}
+fn cursor_draw(x:usize,y:usize){
+    cursor_restore();
+    unsafe{
+        let base=FB_BASE.load(Ordering::Relaxed) as *mut u8;
+        let pitch=FB_PITCH.load(Ordering::Relaxed) as usize;
+        let vbe=FB_VBE.load(Ordering::Relaxed);
+        let scale=if vbe{3}else{1};let bytes=if vbe{3}else{1};
+        CURSOR_X=x;CURSOR_Y=y;
+        for(i,(dx,dy))in CURSOR_POINTS.iter().copied().enumerate(){
+            let px=x+dx;let py=y+dy;if px>=SCREEN_W||py>=SCREEN_H{continue;}
+            let ox=if vbe{32+px*3}else{px};let oy=if vbe{84+py*3}else{py};
+            for sy in 0..scale{for sx in 0..scale{
+                let p=base.add((oy+sy)*pitch+(ox+sx)*bytes);
+                for b in 0..bytes{CURSOR_BACKUP[i*16+sy*4+sx][b]=core::ptr::read_volatile(p.add(b));}
+            }}
+        }
+        CURSOR_SAVED=true;
+    }
+    for(dx,dy)in CURSOR_POINTS{pixel(x+dx,y+dy,0);}
+    for(dx,dy)in[(0,0),(0,1),(0,2),(0,3),(1,1),(1,2),(2,2)]{pixel(x+dx,y+dy,15);}
 }
 fn mouse_cursor_poll() {
     static mut LAST_X: usize = usize::MAX;
     static mut LAST_Y: usize = usize::MAX;
-    static mut LAST_APP: u8 = 0xFF;
-    static mut LAST_CLICK_TICK: u32 = 0;
     let x = MOUSE_X.load(Ordering::Relaxed) as usize;
     let y = MOUSE_Y.load(Ordering::Relaxed) as usize;
-    unsafe { if LAST_X != usize::MAX { cursor_toggle(LAST_X, LAST_Y); } cursor_toggle(x, y); LAST_X=x; LAST_Y=y; }
+    cursor_restore();
     if let Some((cx,cy,buttons))=mouse_take_click() {
         if buttons&1==0{return;}
         let active=unsafe{ACTIVE_WINDOW};
@@ -444,25 +466,21 @@ fn mouse_cursor_poll() {
             else if (91..139).contains(&cx)&&(34..86).contains(&cy){Some(1u8)}
             else if (184..232).contains(&cx)&&(34..86).contains(&cy){Some(2u8)}else{None};
         if let Some(app_id)=selected {
-            let now=TICKS.load(Ordering::Relaxed);
-            let twice=unsafe{LAST_APP==app_id&&now.wrapping_sub(LAST_CLICK_TICK)<=70};
-            unsafe{LAST_APP=app_id;LAST_CLICK_TICK=now;}
-            if twice {
-                unsafe { ACTIVE_WINDOW=app_id+1; VGA_ROW=0; VGA_COLUMN=0; }
-                rounded_panel(20,30,280,142,1,4);
-                rounded_panel(20,30,280,19,3,4);
-                let title=match app_id{0=>"FILES",1=>"TERMINAL",_=>"SETTINGS"};
-                vga_write(title,4,4,11);
-                window_close_button(283,33);
-                match app_id {
-                    0=>{vga_write("HOME",8,5,11);vga_write("PROGRAMS",10,5,7);vga_write("DESKTOP",12,5,7);vga_write("DOWNLOADS",14,5,7);}
-                    1=>{vga_write("RUST-OS SHELL",9,5,11);vga_write("Keyboard shell is available.",12,5,7);console_write("RUST-OS> ");}
-                    _=>{vga_write("DISPLAY",8,5,11);vga_write("THEMES AND DESKTOP",10,5,7);vga_write("CLICK TO SELECT",14,5,7);}
-                }
-                serial_write("Desktop double-click opened: ");serial_write(title);serial_write("\n");
+            unsafe { ACTIVE_WINDOW=app_id+1; VGA_ROW=0; VGA_COLUMN=0; }
+            rounded_panel(20,30,280,142,1,4);
+            rounded_panel(20,30,280,21,3,4);
+            let title=match app_id{0=>"File Explorer",1=>"Terminal",_=>"Settings"};
+            vga_write(title,4,4,11);
+            window_close_button(283,34);
+            match app_id {
+                0=>{vga_write("HOME",8,5,11);vga_write("PROGRAMS",10,5,7);vga_write("DESKTOP",12,5,7);vga_write("DOWNLOADS",14,5,7);}
+                1=>{vga_write("RUST-OS SHELL",9,5,11);vga_write("Keyboard shell is available.",12,5,7);console_write("RUST-OS> ");}
+                _=>{vga_write("DISPLAY",8,5,11);vga_write("THEMES AND DESKTOP",10,5,7);vga_write("CLICK TO SELECT",14,5,7);}
             }
+            serial_write("Desktop single-click opened: ");serial_write(title);serial_write("\n");
         }
     }
+    cursor_draw(x,y);
 }
 fn vga_clear() {
     if unsafe { ACTIVE_WINDOW == 2 } {
