@@ -21,6 +21,10 @@ static mut FB_BPP:usize=8;
 static mut SCALE:usize=1;
 static mut OFFSET_X:usize=0;
 static mut OFFSET_Y:usize=0;
+static mut CURSOR_SAVED:bool=false;
+static mut CURSOR_X:usize=0;
+static mut CURSOR_Y:usize=0;
+static mut CURSOR_BACKUP:[[u8;4];15*16]=[[0;4];15*16];
 static mut PALETTE:[[u8;3];16]=[
  [0,0,0],[12,16,24],[20,27,40],[28,38,55],
  [40,48,62],[48,55,63],[63,63,63],[45,50,58],
@@ -67,6 +71,44 @@ pub fn invert_pixel(x:usize,y:usize){
   if bytes==1 {let v=unsafe{read_volatile(p)};unsafe{write_volatile(p,v^0xff);}}
   else {for n in 0..3{let v=unsafe{read_volatile(p.add(n))};unsafe{write_volatile(p.add(n),v^0xff);}}}
  }}
+}
+
+const CURSOR_POINTS:[(usize,usize);15]=[(0,0),(0,1),(0,2),(0,3),(0,4),(1,1),(1,2),(1,3),(1,4),(2,2),(2,3),(2,4),(3,3),(3,4),(4,4)];
+/// Restore the exact framebuffer bytes covered by the software pointer.
+pub fn cursor_restore(){
+ unsafe{
+  if !CURSOR_SAVED{return;}
+  let(base,pitch,bpp,scale,ox,oy)=(FB_BASE,FB_PITCH,FB_BPP,SCALE,OFFSET_X,OFFSET_Y);
+  let bytes=bpp/8;
+  for(i,(dx,dy))in CURSOR_POINTS.iter().copied().enumerate(){
+   let x=ox+(CURSOR_X+dx)*scale;let y=oy+(CURSOR_Y+dy)*scale;
+   for sy in 0..scale.min(4){for sx in 0..scale.min(4){
+    let p=(base as *mut u8).add((y+sy)*pitch+(x+sx)*bytes);
+    for b in 0..bytes.min(4){write_volatile(p.add(b),CURSOR_BACKUP[i*16+sy*4+sx][b]);}
+   }}
+  }
+  CURSOR_SAVED=false;
+ }
+}
+/// Draw a single arrow cursor using save-under instead of XOR toggling.
+pub fn cursor_draw(x:usize,y:usize){
+ cursor_restore();
+ unsafe{
+  let(base,pitch,bpp,scale,ox,oy)=(FB_BASE,FB_PITCH,FB_BPP,SCALE,OFFSET_X,OFFSET_Y);
+  let bytes=bpp/8;
+  CURSOR_X=x;CURSOR_Y=y;
+  for(i,(dx,dy))in CURSOR_POINTS.iter().copied().enumerate(){
+   let lx=x+dx;let ly=y+dy;if lx>=LOGICAL_WIDTH||ly>=LOGICAL_HEIGHT{continue;}
+   let px=ox+lx*scale;let py=oy+ly*scale;
+   for sy in 0..scale.min(4){for sx in 0..scale.min(4){
+    let p=(base as *mut u8).add((py+sy)*pitch+(px+sx)*bytes);
+    for b in 0..bytes.min(4){CURSOR_BACKUP[i*16+sy*4+sx][b]=read_volatile(p.add(b));}
+   }}
+  }
+  CURSOR_SAVED=true;
+ }
+ for(dx,dy)in CURSOR_POINTS{pixel(x+dx,y+dy,0);}
+ for(dx,dy)in[(0,0),(0,1),(0,2),(0,3),(1,1),(1,2),(2,2)]{pixel(x+dx,y+dy,6);}
 }
 pub fn fill_rect(x:usize,y:usize,width:usize,height:usize,color:u8){
  let x_end=x.saturating_add(width).min(LOGICAL_WIDTH);
