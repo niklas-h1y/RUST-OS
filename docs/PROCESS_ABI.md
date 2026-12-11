@@ -1,6 +1,12 @@
 # RUST-OS process and system-call architecture
 
-**Status:** architecture proposal; no user-mode execution is claimed yet.
+**Status:** architecture specification with the initial shared ABI crate implemented; no user-mode execution is claimed yet.
+
+The initial architecture-neutral definitions now live in the no_std workspace crate
+`process-abi` and are linked by both kernel targets. It defines syscall numbers,
+error values, normalized argument storage, user-address bounds and overflow-safe
+range checks. Host-side unit tests cover syscall-number stability and invalid
+user ranges; CI runs these tests in both architecture workflows.
 
 This document defines the first large Phase 3 foundation. It is intentionally
 architecture-first: the process model and kernel boundary are designed before
