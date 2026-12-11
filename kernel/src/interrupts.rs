@@ -31,7 +31,7 @@ struct TaskStateSegment { reserved0:u32, rsp:[u64;3], reserved1:u64, ist:[u64;7]
 #[repr(C, align(16))]
 struct Stack([u8;4096]);
 static mut GDT:[u64;5]=[0;5];
-static mut TSS:TaskStateSegment=TaskStateSegment { reserved0:0, rsp:[0;3], reserved1:0, ist:[0;7], reserved2:0, reserved3:0, iomap_base:104 };
+#[repr(C, align(16))]\nstruct TssStorage(TaskStateSegment);\nstatic mut TSS:TssStorage=TssStorage(TaskStateSegment { reserved0:0, rsp:[0;3], reserved1:0, ist:[0;7], reserved2:0, reserved3:0, iomap_base:104 });
 static mut RING0_STACK:Stack=Stack([0;4096]);
 static mut DOUBLE_FAULT_STACK:Stack=Stack([0;4096]);
 #[repr(C)]
@@ -64,8 +64,8 @@ unsafe fn install_gdt() {
         ist:[double_fault_top,0,0,0,0,0,0], reserved2:0,
         reserved3:0, iomap_base:core::mem::size_of::<TaskStateSegment>() as u16,
     };
-    unsafe { core::ptr::addr_of_mut!(TSS).write(tss); }
-    let base = core::ptr::addr_of!(TSS) as u64;
+    unsafe { core::ptr::addr_of_mut!(TSS.0).write(tss); }
+    let base = core::ptr::addr_of!(TSS.0) as u64;
     let limit = (core::mem::size_of::<TaskStateSegment>() - 1) as u64;
     let tss_low = (limit & 0xffff)
         | ((base & 0x00ff_ffff) << 16)
