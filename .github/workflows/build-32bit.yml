@@ -140,6 +140,7 @@ jobs:
           grep -F "IDT exception gates: OK" dist/qemu-i686-serial.log
           grep -F "PIT timer interrupt: OK (100 ticks)" dist/qemu-i686-serial.log
           grep -F "PS/2 keyboard IRQ1: ready" dist/qemu-i686-serial.log
+          grep -F "PCI storage controllers found:" dist/qemu-i686-serial.log
           grep -F "PCI discovery complete; devices found:" dist/qemu-i686-serial.log
           grep -F "PCI devices detected:" dist/qemu-i686-serial.log
           grep -F "Commands: help, about, version, ticks, pci, clear, layout, fault" dist/qemu-i686-serial.log
