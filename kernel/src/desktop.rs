@@ -140,11 +140,11 @@ fn click(x:usize,y:usize){
   if twice{unsafe{MAXIMIZED=true;WINDOW_X=4;WINDOW_Y=20;}}else{unsafe{DRAGGING=true;DRAG_OFFSET_X=x-wx;DRAG_OFFSET_Y=y-wy;}}
   draw_window();return;
  }
- if active==FILES&&(wy+52..wy+140).contains(&y){
+ if active==FILES&&(wy+54..wy+138).contains(&y){
   let row=((y-(wy+54))/21).min(3);
   unsafe{FILE_SELECTION=row;}draw_window();return;
  }
- if active==SETTINGS&&(wy+52..wy+132).contains(&y){
+ if active==SETTINGS&&(wy+55..wy+132).contains(&y){
   let col=if x>=wx+140{1}else{0};let row=(y-(wy+55))/20;let selected=row*2+col;
   if selected<7{unsafe{THEME=selected;}theme(selected);draw_window();}return;
  }
