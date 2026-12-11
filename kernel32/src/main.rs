@@ -16,8 +16,11 @@ mod vm;
 static GLOBAL_ALLOCATOR: heap::PageHeap = heap::PageHeap;
 
 const COM1: u16 = 0x3F8;
-const FB: *mut u8 = 0xA0000 as *mut u8;
 const SCREEN_W: usize = 320;
+static FB_BASE: AtomicU32 = AtomicU32::new(0xA0000);
+static FB_PHYSICAL: AtomicU32 = AtomicU32::new(0);
+static FB_PITCH: AtomicU32 = AtomicU32::new(320);
+static FB_VBE: AtomicBool = AtomicBool::new(false);
 const SCREEN_H: usize = 200;
 const IDT_ENTRIES: usize = 256;
 const PIC1_COMMAND: u16 = 0x20;
@@ -118,6 +121,20 @@ unsafe fn zero_bss() {
             current = current.add(1);
         }
     }
+}
+
+fn configure_framebuffer(boot_info_address: u32) {
+    let info = boot_info_address as *const u32;
+    let version = unsafe { core::ptr::read_unaligned(info.add(2)) };
+    if version != 2 { return; }
+    let physical = unsafe { core::ptr::read_unaligned(info.add(10)) };
+    let pitch = unsafe { core::ptr::read_unaligned(info.add(12)) };
+    let width = unsafe { core::ptr::read_unaligned(info.add(13)) };
+    let height = unsafe { core::ptr::read_unaligned(info.add(14)) };
+    let bpp = unsafe { core::ptr::read_unaligned(info.add(15)) };
+    if physical == 0 || pitch < 1024 * 3 || width != 1024 || height != 768 || bpp != 24 { return; }
+    FB_PHYSICAL.store(physical, Ordering::Relaxed);
+    FB_PITCH.store(pitch, Ordering::Relaxed);
 }
 
 fn serial_hex(value: u32) {
@@ -224,10 +241,35 @@ fn log_info(message: &str) { serial_write("[INFO] "); serial_write(message); ser
 fn log_warn(message: &str) { serial_write("[WARN] "); serial_write(message); serial_write("\n"); }
 fn log_error(message: &str) { serial_write("[ERROR] "); serial_write(message); serial_write("\n"); }
 
+fn palette_rgb(index: u8) -> (u8, u8, u8) {
+    const COLORS: [(u8, u8, u8); 16] = [
+        (0,0,0),(35,38,48),(128,128,128),(192,192,192),
+        (120,70,45),(220,55,55),(55,190,100),(235,205,70),
+        (55,110,220),(45,190,210),(175,90,220),(245,245,245),
+        (90,65,150),(35,145,155),(220,120,65),(255,255,255),
+    ];
+    COLORS[(index & 15) as usize]
+}
 fn pixel(x: usize, y: usize, color: u8) {
-    if x < SCREEN_W && y < SCREEN_H {
-        // SAFETY: mode 13h exposes a 320x200 indexed-color framebuffer at A0000.
-        unsafe { core::ptr::write_volatile(FB.add(y * SCREEN_W + x), color); }
+    if x >= SCREEN_W || y >= SCREEN_H { return; }
+    let base = FB_BASE.load(Ordering::Relaxed) as *mut u8;
+    if FB_VBE.load(Ordering::Relaxed) {
+        let pitch = FB_PITCH.load(Ordering::Relaxed) as usize;
+        let (r,g,b) = palette_rgb(color);
+        let origin_x = 32 + x * 3;
+        let origin_y = 84 + y * 3;
+        for sy in 0..3 {
+            for sx in 0..3 {
+                let p = unsafe { base.add((origin_y + sy) * pitch + (origin_x + sx) * 3) };
+                unsafe {
+                    core::ptr::write_volatile(p, b);
+                    core::ptr::write_volatile(p.add(1), g);
+                    core::ptr::write_volatile(p.add(2), r);
+                }
+            }
+        }
+    } else {
+        unsafe { core::ptr::write_volatile(base.add(y * SCREEN_W + x), color); }
     }
 }
 fn fill_rect(x: usize, y: usize, w: usize, h: usize, color: u8) {
@@ -276,7 +318,7 @@ fn desktop_initialize() {
     vga_write("START", 23, 1, 15);
     vga_write("RUST-OS", 23, 9, 11);
     vga_write("32-BIT  |  READY", 23, 22, 15);
-    serial_write("Graphical desktop: VGA mode 13h, compact 30x30 icons and taskbar.\\n");
+    serial_write("Graphical desktop: 1024x768x24 VBE (or VGA fallback), 3x scaled i686 UI.\\n");
 }
 fn mouse_handle_byte(byte: u8) {
     // IRQ12 is the only writer of the packet buffer and index. The first
@@ -333,13 +375,24 @@ fn mouse_take_click() -> Option<(usize, usize, u8)> {
     ))
 }
 fn cursor_toggle(x: usize, y: usize) {
-    // XOR cursor pixels: drawing the same shape twice restores the surface.
     for (dx,dy) in [(0isize,0isize),(1,1),(2,2),(3,3),(4,4),(1,0),(2,0),(3,0),(1,2),(2,3),(3,4)] {
         let px=x as isize+dx; let py=y as isize+dy;
-        if px>=0 && py>=0 && px<320 && py<200 {
-            let p=unsafe { FB.add(py as usize*SCREEN_W+px as usize) };
-            let old=unsafe { core::ptr::read_volatile(p) };
-            unsafe { core::ptr::write_volatile(p,old^0xFF); }
+        if px<0 || py<0 || px>=SCREEN_W as isize || py>=SCREEN_H as isize { continue; }
+        if FB_VBE.load(Ordering::Relaxed) {
+            let base=FB_BASE.load(Ordering::Relaxed) as *mut u8;
+            let pitch=FB_PITCH.load(Ordering::Relaxed) as usize;
+            let ox=32+px as usize*3; let oy=84+py as usize*3;
+            for sy in 0..3 { for sx in 0..3 {
+                let p=unsafe{base.add((oy+sy)*pitch+(ox+sx)*3)};
+                for channel in 0..3 {
+                    let value=unsafe{core::ptr::read_volatile(p.add(channel))};
+                    unsafe{core::ptr::write_volatile(p.add(channel),value^0xFF);}
+                }
+            }}
+        } else {
+            let p=unsafe{(FB_BASE.load(Ordering::Relaxed) as *mut u8).add(py as usize*SCREEN_W+px as usize)};
+            let old=unsafe{core::ptr::read_volatile(p)};
+            unsafe{core::ptr::write_volatile(p,old^0xFF);}
         }
     }
 }
@@ -897,6 +950,7 @@ pub extern "C" fn _start(boot_info_address: u32) -> ! {
     // initialize the NOLOAD .bss region before touching Rust static state.
     unsafe { zero_bss(); }
     serial_init();
+    configure_framebuffer(boot_info_address);
     // Load exception gates before physical-memory, heap and VM stress tests.
     // IF remains clear; PIC/PIT and maskable IRQs are initialized later.
     install_idt();
@@ -932,6 +986,19 @@ pub extern "C" fn _start(boot_info_address: u32) -> ! {
     }
 
     unsafe { vm::initialize(); }
+    if FB_PHYSICAL.load(Ordering::Relaxed) != 0 {
+        let pitch = FB_PITCH.load(Ordering::Relaxed) as usize;
+        if vm::map_framebuffer(FB_PHYSICAL.load(Ordering::Relaxed), pitch * 768) {
+            FB_BASE.store(0xE000_0000 + (FB_PHYSICAL.load(Ordering::Relaxed) & 0xFFF), Ordering::Relaxed);
+            FB_VBE.store(true, Ordering::Release);
+            desktop_initialize();
+            serial_write("Framebuffer active: 1024x768x24\n");
+        } else {
+            serial_write("Framebuffer mapping failed; retaining VGA mode 13h.\n");
+        }
+    } else {
+        serial_write("Framebuffer active: VGA mode 13h fallback\n");
+    }
     if !unsafe { vm::run_stress_test() } {
         serial_write("FATAL: i686 virtual-memory mapping test failed.\n");
         halt();
