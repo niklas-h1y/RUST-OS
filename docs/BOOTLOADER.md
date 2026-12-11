@@ -20,17 +20,33 @@ The image layout is fixed by the CI build:
 - LBA 31: reserved
 - LBA 32 onward: kernel ELF (limited to a 512 KiB staging buffer)
 
-### Version 1 boot-information ABI
+### Versioned boot-information ABI
 
-The BIOS loader passes a pointer to a 40-byte, little-endian BootInfo structure
-at physical address 0x5000 in RDI (the first x86_64 System V argument register).
-The E820 records begin at physical address 0x5100. Each record is 24 bytes:
-base (u64), length (u64), region type (u32), and attributes (u32).
+The BIOS loader passes a little-endian BootInfo structure at physical address
+0x5000 in RDI (the first x86_64 System V argument register). E820 records begin
+at physical address 0x5100. Each record is 24 bytes: base (u64), length (u64),
+region type (u32), and attributes (u32).
 
-BootInfo fields, in order:
+The x86_64 BIOS path now prefers VBE mode 0x118 (1024x768x24) with a linear
+framebuffer. When available, it passes BootInfo version 2 (72 bytes), which
+retains the original 40-byte header and appends:
+- framebuffer_address: u64 physical linear-framebuffer address
+- framebuffer_pitch: u32 bytes per scanline
+- framebuffer_width: u32 pixels
+- framebuffer_height: u32 pixels
+- framebuffer_bpp: u32 bits per pixel (24 for the selected VBE mode)
+- framebuffer_reserved: u32
+
+The kernel maps a 16 MiB uncached window around that framebuffer and renders
+its 320x200 logical desktop at 3x scale, centered in the 1024x768 display.
+Firmware without the requested VBE mode falls back to VGA mode 13h and the
+original 320x200 output. The i686 BIOS loader still emits the compatible
+version 1, 40-byte handoff and remains on mode 13h.
+
+Both versions retain the original fields:
 - magic: u64, byte sequence "RUSTOSBI"
-- version: u32 (currently 1)
-- size: u32 (currently 40)
+- version: u32 (1 for legacy; 2 for x86_64 VBE)
+- size: u32 (40 for v1; 72 for v2)
 - memory_map_address: u64
 - memory_map_entries: u32 (maximum 64)
 - memory_map_entry_size: u32 (24)
