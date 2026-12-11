@@ -516,11 +516,11 @@ fn mouse_cursor_poll() {
                     desktop_initialize();
                 }else if (wx..wx+w).contains(&cx)&&(wy..wy+25).contains(&cy)&&!maximized{
                     unsafe{WINDOW_DRAGGING=true;DRAG_OFFSET_X=cx-wx;DRAG_OFFSET_Y=cy-wy;}
-                }else if active==1&&(wy+50..wy+125).contains(&cy){
+                }else if active==1&&(wy+54..wy+120).contains(&cy){
                     let row=((cy-(wy+54))/22).min(2) as u8;
                     unsafe{SELECTED_FILE=row;}
                     render_active_window();
-                }else if active==3&&(wy+74..wy+108).contains(&cy){
+                }else if active==3&&(wy+74..wy+108).contains(&cy)&&(cx>=wx+16)&&(cx<wx+250){
                     let selected=((cx-wx-16)/78).min(2) as u8;
                     unsafe{SELECTED_FILE=selected;}
                     render_active_window();
@@ -781,6 +781,7 @@ fn shell() -> ! {
     loop {
         mouse_cursor_poll();
         if let Some(b) = key_dequeue() {
+            cursor_restore();
             if unsafe { ACTIVE_WINDOW == 0 } && b != 27 {
                 unsafe { ACTIVE_WINDOW = 2; VGA_ROW = 0; VGA_COLUMN = 0; WINDOW_X=20; WINDOW_Y=30; }
                 render_active_window();
