@@ -12,7 +12,7 @@
 - [x] Add separate 64-bit and 32-bit CI workflows.
 - [x] Package BIOS and UEFI bootable ISO images in the 64-bit CI workflow.
 - [x] Add a two-stage BIOS loader that reads, loads, and jumps to the x86_64 kernel.
-- [x] Add a QEMU BIOS boot test that checks the kernel serial startup message.
+- [x] Add a QEMU BIOS boot test that checks kernel startup and shell readiness.
 - [ ] Load the x86_64 kernel from the EFI system partition.
 - [x] Define a versioned BIOS boot-information structure.
 - [x] Collect and hand off the BIOS E820 memory map to the x86_64 kernel.
@@ -26,32 +26,34 @@
 - [x] Validate the initial i686 interactive command shell in QEMU CI.
 - [x] Parse and validate the BIOS memory-map handoff in the x86_64 kernel.
 - [x] Establish an x86_64 kernel-owned physical page bitmap allocator.
-- [ ] Build and activate general kernel virtual-memory mappings.
-- [ ] Install an x86_64 Global Descriptor Table and Task State Segment.
-- [ ] Install an x86_64 Interrupt Descriptor Table and exception handlers.
+- [x] Install an x86_64 kernel GDT and TSS with a dedicated double-fault IST stack.
+- [x] Install an x86_64 IDT and exception entry/dispatch path.
 - [x] Add x86_64 timer and legacy PIC interrupt-controller support.
-- [x] Add a page-backed kernel global allocator (one physical page per allocation).
-- [ ] Add interrupt-safe synchronization and a reclaiming sub-page allocator.
-- [x] Add serial panic diagnostics and CPU exception reporting.
-- [ ] Add a dedicated VGA panic screen and structured log levels.
+- [x] Replace x86_64 polling keyboard input with an IRQ-fed queue.
+- [x] Add a page-backed kernel global allocator and boot-time allocation/deallocation smoke test.
+- [x] Add serial panic diagnostics and a VGA panic banner.
+- [ ] Add multi-page and sub-page allocation, interrupt-safe ownership and allocator hardening.
+- [ ] Add automated x86_64 QEMU keyboard-scancode injection tests.
+- [ ] Add general kernel virtual-memory mappings and page-table ownership.
 
-The first x86_64 allocator manages page frames below 1 GiB, matching the
-current identity map. The global allocator currently dedicates one physical
-page to each allocation (up to 4 KiB); sub-page and multi-page allocation,
-interrupt-safe ownership, and a dedicated GDT/TSS remain open Phase 1 work.
-The i686 and UEFI tracks remain separate architecture/firmware tracks.
+The x86_64 physical allocator manages page frames below 1 GiB, matching the
+current BIOS identity map. The initial global allocator dedicates one physical
+page to each allocation (up to 4 KiB). This is a deliberately small, single-core
+ring-0 foundation; SMP-safe synchronization, advanced allocation, and general
+virtual memory are subsequent hardening work.
 
 ## Milestone 0.3 — Hardware and core services
 
 - [ ] Discover PCI devices.
 - [ ] Add storage and input drivers.
+- [ ] Add a filesystem and persistent configuration.
 
 ## Milestone 0.4 — User environment
 
 - [ ] Define a native executable format and system-call ABI.
 - [ ] Add process and thread scheduling.
-- [ ] Add a filesystem and init process.
-- [ ] Build a polished native graphical desktop.
+- [ ] Add user-mode isolation and an init process.
+- [ ] Add a native app lifecycle and package manager.
 
 ## Milestone 0.5 — Graphical desktop
 
@@ -63,8 +65,8 @@ The i686 and UEFI tracks remain separate architecture/firmware tracks.
 - [ ] Add a native app lifecycle and first-party desktop applications.
 
 The visual target is a clean, modern desktop with a wallpaper, centered taskbar,
-rounded application windows and a consistent icon system. The desktop is a
-planned product milestone, not something the current text-mode kernel provides.
+rounded application windows and a consistent icon system. The desktop remains
+a later product milestone; the current kernel boots to a text shell.
 
 ## Engineering constraints
 
