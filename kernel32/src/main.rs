@@ -19,6 +19,7 @@ const PIT_CHANNEL0: u16 = 0x40;
 const PIT_HZ: u32 = 100;
 
 static TICKS: AtomicU32 = AtomicU32::new(0);
+static PCI_DEVICES: AtomicU32 = AtomicU32::new(0);
 static KEY_HEAD: AtomicU8 = AtomicU8::new(0);
 static KEY_TAIL: AtomicU8 = AtomicU8::new(0);
 static mut KEY_QUEUE: [u8; 128] = [0; 128];
@@ -299,7 +300,15 @@ fn shell() -> ! {
             match b {
                 10 => {
                     console_write("\n");
-                    if &line[..len] == b"help" { console_write("Commands: help, about, version, ticks, clear\n"); }
+                    if &line[..len] == b"help" { console_write("Commands: help, about, version, ticks, pci, clear\n"); }
+                    else if &line[..len] == b"pci" {
+                        console_write("PCI devices detected: ");
+                        let mut n=PCI_DEVICES.load(Ordering::Relaxed); let mut d=[0u8;10]; let mut k=0;
+                        if n==0 {d[0]=b'0';k=1;}
+                        while n>0 {d[k]=b'0'+(n%10)as u8;n/=10;k+=1;}
+                        while k>0 {k-=1;console_put(d[k]);}
+                        console_write("\n");
+                    }
                     else if &line[..len] == b"about" { console_write("RUST-OS is an original Rust-based OS.\n"); }
                     else if &line[..len] == b"version" { console_write("RUST-OS i686 kernel 0.2.0\n"); }
                     else if &line[..len] == b"ticks" {
