@@ -35,6 +35,9 @@ SECTIONS
         *(.bss .bss.*)
     } :data
 
+    . = ALIGN(0x1000);
+    __kernel_end = .;
+
     /DISCARD/ :
     {
         *(.eh_frame .eh_frame_hdr)
