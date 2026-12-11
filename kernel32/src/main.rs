@@ -385,6 +385,7 @@ pub extern "C" fn rust_interrupt_dispatch(frame: *const InterruptFrame) {
         _ => {
             let eip = unsafe { (*frame)._eip };
             serial_write("\nRUST-OS CPU exception, vector ");
+            if vector >= 10 { serial_byte(b'0' + (vector / 10) as u8); }
             serial_byte(b'0' + (vector % 10) as u8);
             serial_write(", EIP=0x");
             serial_hex(eip);
