@@ -64,6 +64,7 @@ real_mode_start:
     xor ax, ax
     mov es, ax
     mov word [e820_count], 0
+    xor ebx, ebx
 .e820_next:
     mov ax, [e820_count]
     cmp ax, 64
