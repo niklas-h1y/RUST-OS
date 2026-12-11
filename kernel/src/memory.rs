@@ -8,7 +8,11 @@ const BITMAP_BYTES: usize = PAGE_COUNT / 8;
 
 static mut PAGE_BITMAP: [u8; BITMAP_BYTES] = [0xff; BITMAP_BYTES];
 static mut ALLOCATED_BITMAP: [u8; BITMAP_BYTES] = [0; BITMAP_BYTES];
+// Only the first page of an allocation stores its exact run length. This
+// prevents callers from freeing a partial or oversized slice of an allocation.
+static mut ALLOCATION_LENGTHS: [u32; PAGE_COUNT] = [0; PAGE_COUNT];
 static mut FREE_PAGES: usize = 0;
+static mut NEXT_FIT_PAGE: usize = 0;
 static mut INITIALIZED: bool = false;
 static LOCK: AtomicBool = AtomicBool::new(false);
 
@@ -51,7 +55,9 @@ pub unsafe fn initialize(boot_info_ptr: *const BootInfo) -> Result<(), MemoryErr
     unsafe {
         core::ptr::write_bytes(core::ptr::addr_of_mut!(PAGE_BITMAP) as *mut u8, 0xff, BITMAP_BYTES);
         core::ptr::write_bytes(core::ptr::addr_of_mut!(ALLOCATED_BITMAP) as *mut u8, 0, BITMAP_BYTES);
+        core::ptr::write_bytes(core::ptr::addr_of_mut!(ALLOCATION_LENGTHS) as *mut u32, 0, PAGE_COUNT);
         FREE_PAGES = 0;
+        NEXT_FIT_PAGE = 0;
     }
     let map_ptr = info.memory_map_address as *const MemoryMapEntry;
     if map_ptr.is_null() { return Err(MemoryError::InvalidMemoryMap); }
@@ -116,19 +122,33 @@ unsafe fn set_allocated(page: usize, allocated: bool) {
 pub fn allocate_pages(count: usize) -> Option<u64> {
     if count == 0 || count > PAGE_COUNT || !unsafe { INITIALIZED } { return None; }
     let _guard = Guard::acquire();
-    let mut run = 0usize;
-    let mut start = 0usize;
-    for page in 0..PAGE_COUNT {
-        if unsafe { is_free(page) } {
-            if run == 0 { start = page; }
-            run += 1;
-            if run == count {
-                for p in start..start + count {
-                    unsafe { mark_used(p); set_allocated(p, true); }
+    let hint = unsafe { NEXT_FIT_PAGE.min(PAGE_COUNT - 1) };
+    // Next-fit keeps repeated small allocations linear rather than rescanning
+    // all earlier allocated frames on every request.
+    for pass in 0..2 {
+        let (begin, finish) = if pass == 0 { (hint, PAGE_COUNT) } else { (0, hint) };
+        let mut run = 0usize;
+        let mut run_start = begin;
+        for page in begin..finish {
+            if unsafe { is_free(page) } {
+                if run == 0 { run_start = page; }
+                run += 1;
+                if run == count {
+                    for p in run_start..run_start + count {
+                        unsafe { mark_used(p); set_allocated(p, true); }
+                    }
+                    unsafe {
+                        let lengths = core::ptr::addr_of_mut!(ALLOCATION_LENGTHS) as *mut u32;
+                        lengths.add(run_start).write(count as u32);
+                        NEXT_FIT_PAGE = run_start + count;
+                        if NEXT_FIT_PAGE >= PAGE_COUNT { NEXT_FIT_PAGE = 0; }
+                    }
+                    return Some(run_start as u64 * PAGE_SIZE);
                 }
-                return Some(start as u64 * PAGE_SIZE);
+            } else {
+                run = 0;
             }
-        } else { run = 0; }
+        }
     }
     None
 }
@@ -142,11 +162,17 @@ pub fn free_pages(address: u64, count: usize) -> bool {
     let Some(end) = first.checked_add(count) else { return false; };
     if end > PAGE_COUNT { return false; }
     let _guard = Guard::acquire();
+    let lengths = core::ptr::addr_of!(ALLOCATION_LENGTHS) as *const u32;
+    if unsafe { lengths.add(first).read() } != count as u32 { return false; }
     for page in first..end {
         if !unsafe { is_allocated(page) } { return false; }
     }
     for page in first..end {
         unsafe { set_allocated(page, false); mark_free(page); }
+    }
+    unsafe {
+        (core::ptr::addr_of_mut!(ALLOCATION_LENGTHS) as *mut u32).add(first).write(0);
+        if first < NEXT_FIT_PAGE { NEXT_FIT_PAGE = first; }
     }
     true
 }
