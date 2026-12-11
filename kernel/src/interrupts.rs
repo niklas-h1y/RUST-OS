@@ -1,0 +1,167 @@
+//! x86_64 legacy interrupt foundation: IDT, PIC, PIT and IRQ dispatch.
+//! Only the CPU register-save/restore boundary is implemented in assembly.
+
+use core::sync::atomic::{AtomicU64, Ordering};
+
+const IDT_LEN: usize = 256;
+const PIC1_CMD: u16 = 0x20;
+const PIC1_DATA: u16 = 0x21;
+const PIC2_CMD: u16 = 0xa0;
+const PIC2_DATA: u16 = 0xa1;
+const PIT_CMD: u16 = 0x43;
+const PIT_CH0: u16 = 0x40;
+static TICKS: AtomicU64 = AtomicU64::new(0);
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+struct IdtEntry { low: u16, selector: u16, ist: u8, flags: u8, mid: u16, high: u32, reserved: u32 }
+impl IdtEntry {
+    const MISSING: Self = Self { low:0, selector:0, ist:0, flags:0, mid:0, high:0, reserved:0 };
+    fn gate(handler: usize) -> Self {
+        Self { low:handler as u16, selector:0x18, ist:0, flags:0x8e,
+            mid:(handler >> 16) as u16, high:(handler >> 32) as u32, reserved:0 }
+    }
+}
+#[repr(C, packed)]
+struct Idtr { limit:u16, base:u64 }
+#[repr(C)]
+struct InterruptFrame { _regs:[u64;15], vector:u64, error:u64, rip:u64, cs:u64, rflags:u64 }
+
+static mut IDT: [IdtEntry; IDT_LEN] = [IdtEntry::MISSING; IDT_LEN];
+
+extern "C" {
+    fn isr_default();
+    fn isr_0(); fn isr_1(); fn isr_2(); fn isr_3(); fn isr_4(); fn isr_5();
+    fn isr_6(); fn isr_7(); fn isr_8(); fn isr_9(); fn isr_10(); fn isr_11();
+    fn isr_12(); fn isr_13(); fn isr_14(); fn isr_15(); fn isr_16(); fn isr_17();
+    fn isr_18(); fn isr_19(); fn isr_20(); fn isr_21(); fn isr_22(); fn isr_23();
+    fn isr_24(); fn isr_25(); fn isr_26(); fn isr_27(); fn isr_28(); fn isr_29();
+    fn isr_30(); fn isr_31(); fn irq_timer(); fn irq_keyboard();
+}
+
+#[inline]
+unsafe fn outb(port:u16, value:u8) { unsafe { core::arch::asm!("out dx, al", in("dx")port, in("al")value, options(nomem,nostack,preserves_flags)); } }
+#[inline]
+unsafe fn inb(port:u16)->u8 { let value:u8; unsafe { core::arch::asm!("in al, dx", in("dx")port, out("al")value, options(nomem,nostack,preserves_flags)); } value }
+
+pub fn initialize() {
+    let handlers:[usize;34] = [
+        isr_0 as usize,isr_1 as usize,isr_2 as usize,isr_3 as usize,isr_4 as usize,isr_5 as usize,
+        isr_6 as usize,isr_7 as usize,isr_8 as usize,isr_9 as usize,isr_10 as usize,isr_11 as usize,
+        isr_12 as usize,isr_13 as usize,isr_14 as usize,isr_15 as usize,isr_16 as usize,isr_17 as usize,
+        isr_18 as usize,isr_19 as usize,isr_20 as usize,isr_21 as usize,isr_22 as usize,isr_23 as usize,
+        isr_24 as usize,isr_25 as usize,isr_26 as usize,isr_27 as usize,isr_28 as usize,isr_29 as usize,
+        isr_30 as usize,isr_31 as usize,irq_timer as usize,irq_keyboard as usize,
+    ];
+    // SAFETY: IDT storage is static and is not modified after LIDT.
+    unsafe {
+        let table = core::ptr::addr_of_mut!(IDT) as *mut IdtEntry;
+        for i in 0..IDT_LEN { table.add(i).write(IdtEntry::gate(isr_default as usize)); }
+        for (i, handler) in handlers.iter().enumerate() { table.add(i).write(IdtEntry::gate(*handler)); }
+        let descriptor = Idtr { limit:(core::mem::size_of::<IdtEntry>()*IDT_LEN-1) as u16, base:table as u64 };
+        core::arch::asm!("lidt [{}]", in(reg)&descriptor, options(readonly,nostack,preserves_flags));
+        let master = inb(PIC1_DATA);
+        let slave = inb(PIC2_DATA);
+        outb(PIC1_CMD,0x11); outb(PIC2_CMD,0x11);
+        outb(PIC1_DATA,0x20); outb(PIC2_DATA,0x28);
+        outb(PIC1_DATA,0x04); outb(PIC2_DATA,0x02);
+        outb(PIC1_DATA,0x01); outb(PIC2_DATA,0x01);
+        let _ = (master,slave);
+        outb(PIC1_DATA,0xfc); outb(PIC2_DATA,0xff);
+        let divisor = 1_193_182u32 / 100;
+        outb(PIT_CMD,0x36); outb(PIT_CH0,divisor as u8); outb(PIT_CH0,(divisor>>8) as u8);
+        // Enable the PS/2 controller's first port and drain stale output.
+        for _ in 0..100_000 { if inb(0x64)&2==0 { break; } }
+        outb(0x64,0xae);
+        for _ in 0..32 { if inb(0x64)&1==0 { break; } let _=inb(0x60); }
+        core::arch::asm!("sti", options(nomem,nostack));
+    }
+}
+
+pub fn ticks()->u64 { TICKS.load(Ordering::Relaxed) }
+
+#[no_mangle]
+pub extern "C" fn rust_interrupt_dispatch(frame:*const InterruptFrame) {
+    // SAFETY: common ISR stub passes a pointer to its saved register frame.
+    let vector = unsafe { (*frame).vector };
+    match vector {
+        32 => { TICKS.fetch_add(1,Ordering::Relaxed); unsafe { outb(PIC1_CMD,0x20); } }
+        33 => { let code=unsafe{inb(0x60)}; crate::keyboard::handle_scancode(code); unsafe{outb(PIC1_CMD,0x20);} }
+        _ => {
+            let rip=unsafe{(*frame).rip};
+            crate::serial::write_str("\nFATAL: CPU exception vector ");
+            crate::serial::write_u32(vector as u32);
+            crate::serial::write_str(" RIP=0x");
+            crate::serial::write_hex_u64(rip);
+            crate::serial::write_str("\n");
+            unsafe { core::arch::asm!("cli", options(nomem,nostack)); }
+            loop { unsafe { core::arch::asm!("hlt", options(nomem,nostack)); } }
+        }
+    }
+}
+
+core::arch::global_asm!(r#"
+    .intel_syntax noprefix
+    .macro ISR_NOERR n
+      .global isr_\n
+      isr_\n: push 0; push \n; jmp isr_common
+    .endm
+    .macro ISR_ERR n
+      .global isr_\n
+      isr_\n: push \n; jmp isr_common
+    .endm
+    ISR_NOERR 0
+    ISR_NOERR 1
+    ISR_NOERR 2
+    ISR_NOERR 3
+    ISR_NOERR 4
+    ISR_NOERR 5
+    ISR_NOERR 6
+    ISR_NOERR 7
+    ISR_ERR 8
+    ISR_NOERR 9
+    ISR_ERR 10
+    ISR_ERR 11
+    ISR_ERR 12
+    ISR_ERR 13
+    ISR_ERR 14
+    ISR_NOERR 15
+    ISR_NOERR 16
+    ISR_ERR 17
+    ISR_NOERR 18
+    ISR_NOERR 19
+    ISR_NOERR 20
+    ISR_ERR 21
+    ISR_NOERR 22
+    ISR_NOERR 23
+    ISR_NOERR 24
+    ISR_NOERR 25
+    ISR_NOERR 26
+    ISR_NOERR 27
+    ISR_NOERR 28
+    ISR_ERR 29
+    ISR_ERR 30
+    ISR_NOERR 31
+    .global irq_timer
+    irq_timer: push 0; push 32; jmp isr_common
+    .global irq_keyboard
+    irq_keyboard: push 0; push 33; jmp isr_common
+    .global isr_default
+    isr_default: push 0; push 255; jmp isr_common
+    .global isr_common
+    isr_common:
+      cld
+      push rax; push rbx; push rcx; push rdx; push rbp; push rsi; push rdi
+      push r8; push r9; push r10; push r11; push r12; push r13; push r14; push r15
+      mov rax, rsp
+      and rsp, -16
+      sub rsp, 16
+      mov [rsp], rax
+      mov rdi, rax
+      call rust_interrupt_dispatch
+      mov rsp, [rsp]
+      pop r15; pop r14; pop r13; pop r12; pop r11; pop r10; pop r9; pop r8
+      pop rdi; pop rsi; pop rbp; pop rdx; pop rcx; pop rbx; pop rax
+      add rsp, 16
+      iretq
+"#);
