@@ -507,6 +507,13 @@ pub extern "C" fn rust_interrupt_dispatch(frame: *const InterruptFrame) {
             serial_hex(exception._ecx);
             serial_write(" EAX=0x");
             serial_hex(exception._eax);
+            if exception.vector == 14 {
+                let cr2: u32;
+                // SAFETY: CR2 contains the faulting linear address on #PF.
+                unsafe { core::arch::asm!("mov {}, cr2", out(reg) cr2, options(nomem, nostack, preserves_flags)); }
+                serial_write("\n  CR2=0x");
+                serial_hex(cr2);
+            }
             serial_write("\nSystem halted.\n");
             vga_write("CPU EXCEPTION - SYSTEM HALTED", 24, 2, 0x4F);
             halt();
