@@ -550,7 +550,7 @@ fn mouse_cursor_poll() {
 }
 fn vga_clear() {
     if unsafe { ACTIVE_WINDOW == 2 } {
-        let(x,y) = unsafe{(TERM_X,TERM_Y)}; fill_rect(x, y, 288, 48, 0);
+        let(x,y) = unsafe{(TERM_X,TERM_Y)}; fill_rect(x, y, 256, 48, 0);
         unsafe { VGA_ROW = 0; VGA_COLUMN = 0; }
     } else {
         desktop_initialize();
@@ -577,12 +577,12 @@ fn console_put(byte: u8) {
                 }
             }
             32..=126 => {
-                if VGA_COLUMN >= 36 { VGA_COLUMN = 0; VGA_ROW += 1; }
+                if VGA_COLUMN >= 31 { VGA_COLUMN = 0; VGA_ROW += 1; }
                 if VGA_ROW >= 6 {
-                    fill_rect(unsafe{TERM_X}, unsafe{TERM_Y}, 288, 48, 0);
+                    fill_rect(TERM_X, TERM_Y, 256, 48, 0);
                     VGA_ROW = 0;
                 }
-                glyph(byte, 16 + VGA_COLUMN * 8, 126 + VGA_ROW * 8, 7);
+                glyph(byte, TERM_X + VGA_COLUMN * 8, TERM_Y + VGA_ROW * 8, 7);
                 VGA_COLUMN += 1;
             }
             _ => {}
