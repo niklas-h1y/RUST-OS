@@ -530,7 +530,7 @@ fn shell() -> ! {
             match b {
                 10 => {
                     console_write("\n");
-                    if &line[..len] == b"help" { console_write("Commands: help, about, version, ticks, pci, clear, layout, apps, fault\n"); }
+                    if &line[..len] == b"help" { console_write("Commands: help, about, version, ticks, pci, clear, layout, apps, ls, mkdir, touch, write, cat, rm, fault\n"); }
                     else if filesystem_command(core::str::from_utf8(&line[..len]).unwrap_or("")) {}
                     else if &line[..len] == b"apps" {
                         console_write("Application directories:\n");
