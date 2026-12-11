@@ -17,6 +17,18 @@ real_mode_start:
     mov ss, ax
     mov sp, 0x7C00
     mov [boot_drive], dl
+
+    ; Enter the standard BIOS 320x200x256 graphics mode before protected mode.
+    ; The framebuffer at physical 0xA0000 is covered by the bootstrap identity map.
+    sti
+    mov ax, 0x0013
+    int 0x10
+    cli
+    xor ax, ax
+    mov ds, ax
+    mov ss, ax
+    mov sp, 0x7C00
+
     mov ax, 0x1000
     mov es, ax
     xor bx, bx
