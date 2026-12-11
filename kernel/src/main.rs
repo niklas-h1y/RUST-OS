@@ -79,6 +79,7 @@ fn shell() -> ! {
     let mut line = [0u8; LINE_CAPACITY];
     let mut length = 0usize;
     prompt();
+    serial::write_str("Interactive shell ready.\n");
 
     loop {
         if let Some(byte) = keyboard::read_char() {
