@@ -7,6 +7,7 @@
 mod console;
 mod desktop;
 mod keyboard;
+mod mouse;
 mod interrupts;
 mod heap;
 mod memory;
@@ -109,6 +110,7 @@ fn shell()->! {
     prompt();
     serial::write_str("Interactive shell ready.\n");
     loop {
+        desktop::poll_mouse();
         if let Some(byte)=keyboard::read_char() {
             match byte {
                 b'\n'=>{
