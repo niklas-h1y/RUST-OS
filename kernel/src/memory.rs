@@ -183,7 +183,7 @@ pub fn free_pages(address: u64, count: usize) -> bool {
         unsafe { set_allocated(page, false); mark_free(page); }
     }
     unsafe {
-        (set_marker(core::ptr::addr_of_mut!(ALLOCATION_HEAD_BITMAP) as *mut u8, first, false);
+        set_marker(core::ptr::addr_of_mut!(ALLOCATION_HEAD_BITMAP) as *mut u8, first, false);
         set_marker(core::ptr::addr_of_mut!(ALLOCATION_TAIL_BITMAP) as *mut u8, end - 1, false);
         if first < NEXT_FIT_PAGE { NEXT_FIT_PAGE = first; }
     }
