@@ -160,13 +160,23 @@ pub extern "C" fn _start(boot_info_address: u64) -> ! {
     interrupts::initialize();
     serial::write_str("x86_64 IDT, PIC and 100 Hz PIT online.\n");
     serial::write_str("PS/2 keyboard IRQ1 enabled.\n");
+    while interrupts::ticks() == 0 {
+        unsafe { core::arch::asm!("hlt", options(nomem, nostack)); }
+    }
+    serial::write_str("PIT timer interrupt: OK\n");
     banner();
     shell()
+}
+
+struct SerialWriter;
+impl core::fmt::Write for SerialWriter {
+    fn write_str(&mut self, text: &str) -> core::fmt::Result { serial::write_str(text); Ok(()) }
 }
 
 #[panic_handler]
 fn panic(info: &PanicInfo<'_>) -> ! {
     serial::write_str("\n*** RUST-OS KERNEL PANIC ***\n");
+    let _ = core::fmt::write(&mut SerialWriter, format_args!("Panic: {}\n", info.message()));
     console::set_color(0x4f);
     console::write_line("");
     console::write_line("*** KERNEL PANIC ***");
