@@ -54,8 +54,8 @@ jobs:
           test -n "$EFI_BIN"
           mkdir -p dist/iso/EFI/BOOT
           cp "$EFI_BIN" dist/iso/EFI/BOOT/BOOTX64.EFI
-          truncate -s 16M dist/iso/EFI/efiboot.img
-          mformat -i dist/iso/EFI/efiboot.img -F ::
+          truncate -s 64M dist/iso/EFI/efiboot.img
+          mkfs.vfat -F 16 dist/iso/EFI/efiboot.img
           mmd -i dist/iso/EFI/efiboot.img ::/EFI
           mmd -i dist/iso/EFI/efiboot.img ::/EFI/BOOT
           mcopy -i dist/iso/EFI/efiboot.img dist/iso/EFI/BOOT/BOOTX64.EFI ::/EFI/BOOT/BOOTX64.EFI
