@@ -34,7 +34,9 @@ impl BootInfo {
             && self.memory_map_entry_size == E820_ENTRY_SIZE
             && (self.memory_map_entries == 0
                 || (self.memory_map_address >= 0x1000
-                    && self.memory_map_address < 0x10_0000))
+                    && self.memory_map_address < 0x10_0000
+                    && self.memory_map_entries as u64
+                        <= (0x10_0000 - self.memory_map_address) / E820_ENTRY_SIZE as u64))
     }
 }
 
