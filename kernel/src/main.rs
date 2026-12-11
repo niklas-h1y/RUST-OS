@@ -249,6 +249,18 @@ pub extern "C" fn _start(boot_info_address:u64)->! {
         loop { unsafe { core::arch::asm!("cli; hlt", options(nomem, nostack)); } }
     }
     serial::write_str("RAM filesystem mounted; default directories created.\\n");
+    let mut fs_probe = [0u8; rust_os_vfs::MAX_NAME];
+    match rust_os_vfs::list_entry("/", 0, &mut fs_probe) {
+        Ok(Some((len, _, _))) => {
+            serial::write_str("RAM filesystem root listing smoke test: ");
+            if let Ok(name) = core::str::from_utf8(&fs_probe[..len]) { serial::write_str(name); }
+            serial::write_str("\n");
+        }
+        _ => {
+            serial::write_str("FATAL: RAM filesystem root listing failed.\n");
+            loop { unsafe { core::arch::asm!("cli; hlt", options(nomem, nostack)); } }
+        }
+    }
 
     let layout=Layout::from_size_align(8192,8).unwrap();
     let test=unsafe{GLOBAL_ALLOCATOR.alloc(layout)};
