@@ -5,6 +5,9 @@
 use core::panic::PanicInfo;
 use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering};
 
+// Keep the shared process ABI linked into each independent architecture kernel.
+const _: u8 = rust_os_process_abi::SYSCALL_VECTOR;
+
 mod memory;
 mod heap;
 mod vm;
