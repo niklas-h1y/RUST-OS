@@ -25,13 +25,14 @@ kernel. The i686 kernel also remains a separate bring-up track.
 
 - [x] Add i686 IDT gates and assembly exception/IRQ entry stubs (initial implementation; QEMU validation in CI).
 - [x] Remap the legacy PIC and configure a 100 Hz PIT timer on i686 (QEMU tick assertion in CI).
-- [ ] Add a PS/2 keyboard interrupt queue and interactive i686 shell.
+- [x] Add an IRQ1 PS/2 set-1 keyboard driver with shift/caps translation and a lock-free single-producer/single-consumer input queue.
+- [x] Add an initial i686 interactive command shell (help, about, version, ticks, clear).
 - [ ] Parse and validate the firmware/BIOS memory map.
 - [ ] Establish a kernel-owned physical page allocator.
 - [ ] Build and activate kernel virtual memory mappings.
 - [ ] Install a Global Descriptor Table and Task State Segment (x86).
 - [ ] Install an Interrupt Descriptor Table and exception handlers.
-- [ ] Replace polling keyboard input with interrupts.
+- [x] Replace polling keyboard input with IRQ1-driven input on i686.
 - [ ] Add a panic screen and structured serial logging.
 
 ## Milestone 0.3 — Hardware and core services
