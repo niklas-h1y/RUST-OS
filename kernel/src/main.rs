@@ -47,6 +47,7 @@ fn prompt() {
 
 fn execute(line:&[u8]) {
     let command=core::str::from_utf8(line).unwrap_or("");
+    if !command.is_empty() { serial::write_str("Shell command: "); serial::write_str(command); serial::write_str("\n"); }
     match command {
         ""=>{},
         "help"=>{
