@@ -2,10 +2,10 @@ name: RUST-OS 32-bit build
 on:
   push:
     branches: [main]
-    paths: ["kernel32/**", "boot-core/**", "bootloader/**", "boot/**", ".github/workflows/build-32bit.yml", "Cargo.toml", "rust-toolchain.toml", ".cargo/**"]
+    paths: ["kernel32/**", "boot-core/**", "bootloader/**", "boot/**", ".github/workflows/build-32bit.yml", "tools/**", "Cargo.toml", "rust-toolchain.toml", ".cargo/**"]
   pull_request:
     branches: [main]
-    paths: ["kernel32/**", "boot-core/**", "bootloader/**", "boot/**", ".github/workflows/build-32bit.yml", "Cargo.toml", "rust-toolchain.toml", ".cargo/**"]
+    paths: ["kernel32/**", "boot-core/**", "bootloader/**", "boot/**", ".github/workflows/build-32bit.yml", "tools/**", "Cargo.toml", "rust-toolchain.toml", ".cargo/**"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,6 +22,8 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: i686-unknown-linux-gnu,i686-unknown-uefi
+      - name: Enforce 80-100% Rust source share
+        run: rustc tools/check_rust_ratio.rs -o /tmp/check-rust-ratio && /tmp/check-rust-ratio
       - name: Test boot image validation
         run: cargo test -p rust-os-boot-core --target x86_64-unknown-linux-gnu
       - name: Install ISO and boot tools
