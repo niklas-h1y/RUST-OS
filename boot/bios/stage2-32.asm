@@ -138,7 +138,10 @@ protected_mode:
     mov byte [0x5020], al
 
     ; _start receives BootInfo* as its first cdecl argument.
-    mov esp, 0x9EFF8
+    ; Enter the Rust i686 C ABI with the same stack alignment as a real
+    ; call: the callee-entry ESP is 12 modulo 16 (including a dummy return
+    ; address), so compiler-generated aligned SSE stack operations are safe.
+    mov esp, 0x9EFFC
     mov dword [esp], 0
     mov dword [esp + 4], 0x5000
     cld
