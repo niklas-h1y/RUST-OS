@@ -19,6 +19,12 @@ struct BootInfo {
     memory_map_entry_size: u32,
     boot_drive: u8,
     reserved: [u8; 7],
+    framebuffer_address: u64,
+    framebuffer_pitch: u32,
+    framebuffer_width: u32,
+    framebuffer_height: u32,
+    framebuffer_bpp: u32,
+    framebuffer_reserved: [u32; 2],
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -65,7 +71,7 @@ impl Drop for Guard {
 pub unsafe fn initialize(boot_info_address: u32) -> Result<(), &'static str> {
     if boot_info_address < 0x1000 || boot_info_address >= 0x10_0000 { return Err("BootInfo address out of range"); }
     let info = unsafe { core::ptr::read_unaligned(boot_info_address as *const BootInfo) };
-    if info.magic != BOOT_INFO_MAGIC || info.version != 1 || info.size < 40
+    if info.magic != BOOT_INFO_MAGIC || !(info.version == 1 && info.size >= 40 || info.version == 2 && info.size >= 72)
         || info.memory_map_entries == 0 || info.memory_map_entries > 64
         || info.memory_map_entry_size != 24
         || info.memory_map_address < 0x1000 || info.memory_map_address >= 0x10_0000
