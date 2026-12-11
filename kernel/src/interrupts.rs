@@ -122,20 +122,20 @@ pub fn initialize() {
     // SAFETY: BIOS enters with IF clear. Install GDT/TSS before IDT and STI.
     unsafe { install_gdt(); }
     let handlers:[usize;34] = [
-        isr_0 as usize,isr_1 as usize,isr_2 as usize,isr_3 as usize,
-        isr_4 as usize,isr_5 as usize,isr_6 as usize,isr_7 as usize,
-        isr_8 as usize,isr_9 as usize,isr_10 as usize,isr_11 as usize,
-        isr_12 as usize,isr_13 as usize,isr_14 as usize,isr_15 as usize,
-        isr_16 as usize,isr_17 as usize,isr_18 as usize,isr_19 as usize,
-        isr_20 as usize,isr_21 as usize,isr_22 as usize,isr_23 as usize,
-        isr_24 as usize,isr_25 as usize,isr_26 as usize,isr_27 as usize,
-        isr_28 as usize,isr_29 as usize,isr_30 as usize,isr_31 as usize,
-        irq_timer as usize,irq_keyboard as usize,
+        isr_0 as *const () as usize,isr_1 as *const () as usize,isr_2 as *const () as usize,isr_3 as *const () as usize,
+        isr_4 as *const () as usize,isr_5 as *const () as usize,isr_6 as *const () as usize,isr_7 as *const () as usize,
+        isr_8 as *const () as usize,isr_9 as *const () as usize,isr_10 as *const () as usize,isr_11 as *const () as usize,
+        isr_12 as *const () as usize,isr_13 as *const () as usize,isr_14 as *const () as usize,isr_15 as *const () as usize,
+        isr_16 as *const () as usize,isr_17 as *const () as usize,isr_18 as *const () as usize,isr_19 as *const () as usize,
+        isr_20 as *const () as usize,isr_21 as *const () as usize,isr_22 as *const () as usize,isr_23 as *const () as usize,
+        isr_24 as *const () as usize,isr_25 as *const () as usize,isr_26 as *const () as usize,isr_27 as *const () as usize,
+        isr_28 as *const () as usize,isr_29 as *const () as usize,isr_30 as *const () as usize,isr_31 as *const () as usize,
+        irq_timer as *const () as usize,irq_keyboard as *const () as usize,
     ];
     // SAFETY: static IDT is populated before LIDT; CPU interrupts remain off.
     unsafe {
         let table = core::ptr::addr_of_mut!(IDT) as *mut IdtEntry;
-        for i in 0..IDT_LEN { table.add(i).write(IdtEntry::gate(isr_default as usize,0)); }
+        for i in 0..IDT_LEN { table.add(i).write(IdtEntry::gate(isr_default as *const () as usize,0)); }
         for (i,handler) in handlers.iter().enumerate() {
             table.add(i).write(IdtEntry::gate(*handler,if i==8 {1} else {0}));
         }
