@@ -43,7 +43,7 @@ validation before it is checked off.
 | Keyboard input tests | QEMU-injected shell command validated | QEMU-injected shell commands validated |
 | PCI discovery | Implemented | Implemented |
 | Storage/filesystem | Not started | Not started |
-| Graphical desktop and native apps | Early themed desktop, rounded panels and double-click demo panels (build validation pending) | Legacy desktop; theme and double-click parity pending |
+| Graphical desktop and native apps | Early themed desktop, rounded panels and double-click demo panels | 1024x768 VBE framebuffer path with scaled 3x desktop and VGA fallback (runtime validation pending) |
 
 The two kernels remain separate architecture implementations. A feature is
 only marked complete for an architecture after its own build and relevant
@@ -155,7 +155,7 @@ product direction, not code or asset sources.
 - [ ] Complete and validate PS/2 mouse input, cursor movement and button-driven launcher selection.
 - [ ] Add focus handling, movable basic windows and lightweight composition.
 - [ ] Add Settings-backed icon sizing and display options.
-- [ ] Port the framebuffer desktop path to i686 after x86_64 validation.
+- [x] Port the framebuffer desktop path to i686 BIOS using VBE 1024x768x24, a version-2 BootInfo handoff and a mapped device-memory window; retain VGA fallback.
 
 ### Mouse input implementation status
 Both kernels now have PS/2 auxiliary-port packet decoding, IRQ12 routing, bounded VGA cursors and left-click launcher selection. Button edges are queued by the IRQ handler and hit-tested in the normal shell loop. This is input groundwork only: native application launching, focus, window management, wheel input and architecture-specific runtime validation remain outstanding.
@@ -214,6 +214,4 @@ Moonlight palettes. Settings currently exposes theme selection, cursor size
 and taskbar visibility. A double-click on Files, Terminal or Settings opens a
 kernel-resident demonstration panel; this is not native process execution.
 The graphical startup banner was moved to serial output so boot diagnostics do
-not remain painted over the desktop. The i686 desktop has not yet received this
-visual refresh. Theme persistence, broader hardware/display settings, real app
-launching, persistence, native high-DPI layout, and i686 VBE support remain future work.
+not remain painted over the desktop. The i686 BIOS desktop now uses VBE 1024x768x24 when firmware supports it, with a 3x scaled logical surface and a VGA mode-13h fallback. Theme persistence, broader hardware/display settings, real app launching, persistence, native high-DPI layout, and i686 UEFI graphics remain future work.
