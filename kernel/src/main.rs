@@ -155,6 +155,11 @@ pub extern "C" fn _start(boot_info_address:u64)->! {
     }
     unsafe{GLOBAL_ALLOCATOR.dealloc(test,layout);}
     serial::write_str("Multi-page heap allocation test: OK\n");
+    if !unsafe { heap::run_stress_tests(&GLOBAL_ALLOCATOR) } {
+        serial::write_str("FATAL: slab/heap allocator stress tests failed.\n");
+        loop { unsafe { core::arch::asm!("cli; hlt", options(nomem, nostack)); } }
+    }
+    serial::write_str("Slab allocator alignment/exhaustion/reuse/invalid-free tests: OK\n");
     if let Some(run)=memory::allocate_pages(3) {
         if !memory::free_pages(run,3) || memory::free_pages(run,3) {
             serial::write_str("FATAL: physical page ownership test failed.\n");
