@@ -29,15 +29,17 @@
 - [ ] Build and activate general kernel virtual-memory mappings.
 - [ ] Install an x86_64 Global Descriptor Table and Task State Segment.
 - [ ] Install an x86_64 Interrupt Descriptor Table and exception handlers.
-- [ ] Add x86_64 timer and interrupt-controller support.
-- [ ] Add a kernel heap allocator and synchronization primitives.
-- [ ] Add a panic screen and structured serial logging.
+- [x] Add x86_64 timer and legacy PIC interrupt-controller support.
+- [x] Add a page-backed kernel global allocator (one physical page per allocation).
+- [ ] Add interrupt-safe synchronization and a reclaiming sub-page allocator.
+- [x] Add serial panic diagnostics and CPU exception reporting.
+- [ ] Add a dedicated VGA panic screen and structured log levels.
 
 The first x86_64 allocator manages page frames below 1 GiB, matching the
-current identity map. The allocator is an early single-core implementation;
-interrupt-safe locking, virtual-memory ownership and reclaim policies remain
-future work. The i686 and UEFI tracks are intentionally unchanged by this
-handoff milestone.
+current identity map. The global allocator currently dedicates one physical
+page to each allocation (up to 4 KiB); sub-page and multi-page allocation,
+interrupt-safe ownership, and a dedicated GDT/TSS remain open Phase 1 work.
+The i686 and UEFI tracks remain separate architecture/firmware tracks.
 
 ## Milestone 0.3 — Hardware and core services
 
