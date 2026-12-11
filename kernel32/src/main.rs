@@ -118,6 +118,39 @@ unsafe fn inb(port: u16) -> u8 {
     value
 }
 
+unsafe fn pci_read(address:u32)->u32 {
+    unsafe {
+        core::arch::asm!("out dx, eax",in("dx")0x0cf8u16,in("eax")address,options(nomem,nostack,preserves_flags));
+        let value:u32;
+        core::arch::asm!("in eax, dx",in("dx")0x0cfcu16,out("eax")value,options(nomem,nostack,preserves_flags));
+        value
+    }
+}
+fn pci_config(bus:u8,device:u8,function:u8,offset:u8)->u32 {
+    let address=0x8000_0000u32|((bus as u32)<<16)|((device as u32)<<11)|((function as u32)<<8)|((offset as u32)&0xfc);
+    unsafe{pci_read(address)}
+}
+fn pci_discover()->u32 {
+    let mut found=0u32;
+    for bus in 0..=u8::MAX { for device in 0..32u8 {
+        let id=pci_config(bus,device,0,0);
+        if id as u16==0xffff {continue;}
+        let header=pci_config(bus,device,0,0x0c);
+        let functions=if (header>>23)&1!=0 {8u8}else{1u8};
+        for function in 0..functions {
+            let value=if function==0{id}else{pci_config(bus,device,function,0)};
+            if value as u16!=0xffff {found+=1;}
+        }
+    }}
+    serial_write("PCI discovery complete; devices found: ");
+    let mut n=found; let mut digits=[0u8;10]; let mut len=0;
+    if n==0 {digits[0]=b'0';len=1;}
+    while n>0 {digits[len]=b'0'+(n%10)as u8;n/=10;len+=1;}
+    while len>0 {len-=1;serial_byte(digits[len]);}
+    serial_write("\n");
+    found
+}
+
 fn serial_init() {
     unsafe {
         outb(COM1 + 1, 0x00);
@@ -509,6 +542,7 @@ pub extern "C" fn _start() -> ! {
     }
     serial_write("PIC remapped; PIT configured for 100 Hz.\n");
     serial_write("PS/2 controller initialized; IRQ1 enabled.\n");
+    let _=pci_discover();
     unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
 
     display("CPU interrupts enabled.", 12, 0x0E);
