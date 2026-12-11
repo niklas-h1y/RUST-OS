@@ -77,8 +77,15 @@ unsafe fn allocate_table() -> Option<u64> {
     unsafe { core::ptr::write_volatile(page as *mut u64, 0); }
     crate::serial::write_str("VM table: probe readback\\n");
     unsafe { let _ = core::ptr::read_volatile(page as *const u64); }
-    crate::serial::write_str("VM table: memset begin\\n");
-    unsafe { core::ptr::write_bytes(page as *mut u8, 0, PAGE_SIZE as usize); }
+    crate::serial::write_str("VM table: clear page\\n");
+    // Use volatile stores for page-table memory: this keeps the operation
+    // scalar and avoids compiler-selected bulk memset sequences here.
+    unsafe {
+        let words = page as *mut u64;
+        for index in 0..(PAGE_SIZE as usize / core::mem::size_of::<u64>()) {
+            words.add(index).write_volatile(0);
+        }
+    }
     crate::serial::write_str("VM table: page cleared\\n");
     Some(page)
 }
