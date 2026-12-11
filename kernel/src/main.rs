@@ -254,10 +254,13 @@ pub extern "C" fn _start(boot_info_address:u64)->! {
     }
     serial::write_str("RAM filesystem mounted; default directories created.\\n");
     let mut fs_probe = [0u8; rust_os_vfs::MAX_NAME];
-    match rust_os_vfs::list_entry("/", 0, &mut fs_probe) {
-        Ok(Some((len, _, _))) => {
+    let mut fs_probe_len = 0usize;
+    let mut fs_probe_kind = rust_os_vfs::NodeKind::File;
+    let mut fs_probe_size = 0u16;
+    match rust_os_vfs::list_entry("/", 0, &mut fs_probe, &mut fs_probe_len, &mut fs_probe_kind, &mut fs_probe_size) {
+        Ok(true) => {
             serial::write_str("RAM filesystem root listing smoke test: ");
-            if let Ok(name) = core::str::from_utf8(&fs_probe[..len]) { serial::write_str(name); }
+            if let Ok(name) = core::str::from_utf8(&fs_probe[..fs_probe_len]) { serial::write_str(name); }
             serial::write_str("\n");
         }
         _ => {
