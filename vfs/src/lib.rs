@@ -192,15 +192,25 @@ impl FileSystem {
         let parent_index = self.find(path).ok_or(FsError::NotFound)?;
         if self.nodes[parent_index].kind != NodeKind::Directory { return Err(FsError::NotDirectory); }
         let mut count = 0usize;
-        for node in self.nodes.iter().filter(|node| node.used) {
-            let full = &node.path[..node.path_len as usize];
-            if full == path || Self::parent_path(full) != path { continue; }
-            if count == ordinal {
-                let name = Self::basename(full);
-                for index in 0..name.len() { name_output[index] = name[index]; }
-                return Ok(Some((name.len(), node.kind, node.data_len)));
+        let mut index = 0usize;
+        while index < MAX_NODES {
+            let node = &self.nodes[index];
+            if node.used {
+                let full = &node.path[..node.path_len as usize];
+                if full != path && Self::parent_path(full) == path {
+                    if count == ordinal {
+                        let name = Self::basename(full);
+                        let mut byte_index = 0usize;
+                        while byte_index < name.len() {
+                            name_output[byte_index] = name[byte_index];
+                            byte_index += 1;
+                        }
+                        return Ok(Some((name.len(), node.kind, node.data_len)));
+                    }
+                    count += 1;
+                }
             }
-            count += 1;
+            index += 1;
         }
         Ok(None)
     }
