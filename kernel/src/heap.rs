@@ -200,6 +200,8 @@ unsafe impl GlobalAlloc for PageHeap {
 /// Runs deterministic allocator checks before interrupts are enabled.
 /// The exhaustion list is stored in each live 2 KiB object, so the test itself
 /// does not need a secondary allocation buffer.
+fn stress_failure(message: &str) -> bool { crate::serial::write_str(message); false }
+
 pub unsafe fn run_stress_tests(allocator: &PageHeap) -> bool {
     unsafe {
     let small = Layout::from_size_align(48, 16).unwrap();
@@ -207,30 +209,30 @@ pub unsafe fn run_stress_tests(allocator: &PageHeap) -> bool {
     let a = allocator.alloc(small);
     let b = allocator.alloc(small);
     let c = allocator.alloc(small);
-    if a.is_null() || b.is_null() || c.is_null() { return false; }
-    if (a as usize) % 16 != 0 || (b as usize) % 16 != 0 || (c as usize) % 16 != 0 { return false; }
+    if a.is_null() || b.is_null() || c.is_null() { return stress_failure("Allocator stress: small allocation failed\n"); }
+    if (a as usize) % 16 != 0 || (b as usize) % 16 != 0 || (c as usize) % 16 != 0 { return stress_failure("Allocator stress: small alignment failed\n"); }
     if (a as usize & !(PAGE_SIZE as usize - 1)) != (b as usize & !(PAGE_SIZE as usize - 1))
-        || (a as usize & !(PAGE_SIZE as usize - 1)) != (c as usize & !(PAGE_SIZE as usize - 1)) { return false; }
-    if memory::free_page_count() + 1 != before { return false; }
+        || (a as usize & !(PAGE_SIZE as usize - 1)) != (c as usize & !(PAGE_SIZE as usize - 1)) { return stress_failure("Allocator stress: small slab sharing failed\n"); }
+    if memory::free_page_count() + 1 != before { return stress_failure("Allocator stress: small page accounting failed\n"); }
 
     allocator.dealloc(a.add(1), small); // interior pointer must be rejected
-    if memory::free_page_count() + 1 != before { return false; }
+    if memory::free_page_count() + 1 != before { return stress_failure("Allocator stress: invalid small free changed accounting\n"); }
     allocator.dealloc(a, small);
     allocator.dealloc(a, small); // repeated free must be rejected
     allocator.dealloc(b, small);
     allocator.dealloc(c, small);
-    if memory::free_page_count() != before { return false; }
+    if memory::free_page_count() != before { return stress_failure("Allocator stress: small slab reclaim failed\n"); }
 
     let large = Layout::from_size_align(8192, 4096).unwrap();
     let p = allocator.alloc(large);
-    if p.is_null() || (p as usize) % 4096 != 0 { return false; }
+    if p.is_null() || (p as usize) % 4096 != 0 { return stress_failure("Allocator stress: large allocation/alignment failed\n"); }
     let after_large = memory::free_page_count();
-    if after_large + 2 != before { return false; }
+    if after_large + 2 != before { return stress_failure("Allocator stress: large run accounting failed\n"); }
     allocator.dealloc(p.add(4096), large); // not the head of the run
-    if memory::free_page_count() != after_large { return false; }
+    if memory::free_page_count() != after_large { return stress_failure("Allocator stress: partial large free changed accounting\n"); }
     allocator.dealloc(p, large);
     allocator.dealloc(p, large);
-    if memory::free_page_count() != before { return false; }
+    if memory::free_page_count() != before { return stress_failure("Allocator stress: large run free/double-free failed\n"); }
 
     let exhaustion_layout = Layout::from_size_align(2048, 8).unwrap();
     let mut head: *mut u8 = null_mut();
@@ -242,18 +244,18 @@ pub unsafe fn run_stress_tests(allocator: &PageHeap) -> bool {
         head = item;
         allocations += 1;
     }
-    if allocations == 0 { return false; }
+    if allocations == 0 { return stress_failure("Allocator stress: slab exhaustion did not allocate\n"); }
     while !head.is_null() {
         let next = (head as *mut *mut u8).read();
         allocator.dealloc(head, exhaustion_layout);
         head = next;
     }
-    if memory::free_page_count() != before { return false; }
+    if memory::free_page_count() != before { return stress_failure("Allocator stress: slab exhaustion did not reclaim\n"); }
 
     let reused = allocator.alloc(small);
-    if reused.is_null() { return false; }
+    if reused.is_null() { return stress_failure("Allocator stress: slab reuse failed\n"); }
     allocator.dealloc(reused, small);
-    memory::free_page_count() == before
+    if memory::free_page_count() == before { true } else { stress_failure("Allocator stress: reuse did not reclaim slab\\n") }
 
     }
 }
