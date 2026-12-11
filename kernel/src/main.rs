@@ -60,6 +60,8 @@ fn execute(line:&[u8]) {
             console::write_line("  info     Show current kernel features");
             console::write_line("  memory   Show physical memory allocator status");
             console::write_line("  ticks    Show timer interrupt count");
+            console::write_line("  layout   Show keyboard layout");
+            console::write_line("  layout us|de  Select US English or German layout");
         },
         "about"=>{
             console::write_line("RUST-OS is an original operating system written in Rust.");
@@ -67,6 +69,9 @@ fn execute(line:&[u8]) {
         },
         "version"=>{console::write_str("RUST-OS kernel ");console::write_line(VERSION);},
         "clear"=>console::clear(),
+        "layout"=>{console::write_str("Keyboard layout: ");console::write_line(keyboard::layout_name());},
+        "layout us"=>{keyboard::set_layout(false);console::write_line("Keyboard layout set to US English.");},
+        "layout de"=>{keyboard::set_layout(true);console::write_line("Keyboard layout set to German (ASCII transliteration).");},
         "info"=>{
             console::write_line("Architecture: x86_64");
             console::write_line("Execution: freestanding, no_std, ring 0");
