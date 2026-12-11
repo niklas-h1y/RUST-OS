@@ -658,6 +658,17 @@ pub extern "C" fn _start(boot_info_address: u32) -> ! {
     }
 }
 
+/// Freestanding C memory primitive used by LLVM's optimized zeroing paths.
+#[no_mangle]
+pub unsafe extern "C" fn memset(destination: *mut u8, value: i32, count: usize) -> *mut u8 {
+    unsafe {
+        for index in 0..count {
+            core::ptr::write_volatile(destination.add(index), value as u8);
+        }
+    }
+    destination
+}
+
 #[no_mangle]
 pub extern "C" fn rust_eh_personality() {}
 
