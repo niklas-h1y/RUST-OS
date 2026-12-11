@@ -37,6 +37,11 @@ static KEY_SHIFT: AtomicBool = AtomicBool::new(false);
 static KEY_CAPS: AtomicBool = AtomicBool::new(false);
 static KEY_EXTENDED: AtomicBool = AtomicBool::new(false);
 static KEY_LAYOUT: AtomicU8 = AtomicU8::new(0); // 0 = US, 1 = German
+static MOUSE_X: AtomicU32 = AtomicU32::new(160);
+static MOUSE_Y: AtomicU32 = AtomicU32::new(100);
+static MOUSE_BUTTONS: AtomicU8 = AtomicU8::new(0);
+static MOUSE_PACKET_INDEX: AtomicU8 = AtomicU8::new(0);
+static mut MOUSE_PACKET: [u8; 3] = [0; 3];
 static mut VGA_ROW: usize = 0;
 static mut VGA_COLUMN: usize = 0;
 
@@ -251,19 +256,60 @@ fn desktop_initialize() {
     fill_rect(0, 0, 320, 18, 9);
     vga_write("RUST-OS", 1, 2, 15);
     vga_write("32-BIT DESKTOP", 1, 19, 14);
-    // Three original desktop icon tiles.
-    for (x, label, color) in [(24usize, "FILES", 14u8), (112, "TERMINAL", 11), (216, "SETTINGS", 13)] {
-        fill_rect(x, 34, 64, 64, 8);
-        fill_rect(x + 3, 37, 58, 58, color);
-        fill_rect(x + 10, 45, 44, 34, 0);
-        vga_write(label, 13, x / 8, 15);
+    // Compact launch tiles reserve the desktop for future applications.
+    for (x, label, color) in [(16usize, "FILES", 14u8), (64, "TERMINAL", 11), (112, "SETTINGS", 13)] {
+        fill_rect(x, 30, 30, 30, 8);
+        fill_rect(x + 2, 32, 26, 26, color);
+        fill_rect(x + 7, 39, 16, 13, 0);
+        vga_write(label, 8, x / 8, 15);
     }
-    fill_rect(8, 116, 304, 70, 8);
-    fill_rect(10, 118, 300, 66, 0);
-    vga_write("SYSTEM CONSOLE", 15, 2, 11);
-    fill_rect(0, 192, 320, 8, 9);
-    vga_write("RUST-OS  |  DESKTOP", 24, 1, 15);
-    serial_write("Graphical desktop: VGA mode 13h, 320x200, 64x64 icon tiles.\n");
+    fill_rect(8, 96, 304, 84, 8);
+    fill_rect(10, 98, 300, 80, 0);
+    vga_write("SYSTEM CONSOLE", 12, 2, 11);
+    // Persistent 18px taskbar with a start button and status area.
+    fill_rect(0, 182, 320, 18, 15);
+    fill_rect(4, 184, 58, 14, 4);
+    vga_write("START", 23, 1, 15);
+    vga_write("RUST-OS", 23, 9, 11);
+    vga_write("32-BIT  |  READY", 23, 22, 15);
+    serial_write("Graphical desktop: VGA mode 13h, compact 30x30 icons and taskbar.\\n");
+}
+fn mouse_handle_byte(byte: u8) {
+    let index = MOUSE_PACKET_INDEX.load(Ordering::Relaxed);
+    if index == 0 && byte & 0x08 == 0 { return; }
+    unsafe { core::ptr::write_volatile(core::ptr::addr_of_mut!(MOUSE_PACKET).cast::<u8>().add(index as usize), byte); }
+    if index < 2 { MOUSE_PACKET_INDEX.store(index + 1, Ordering::Relaxed); return; }
+    MOUSE_PACKET_INDEX.store(0, Ordering::Relaxed);
+    let packet = unsafe { core::ptr::addr_of!(MOUSE_PACKET).cast::<u8>() };
+    let flags = unsafe { core::ptr::read_volatile(packet) };
+    let dx = unsafe { core::ptr::read_volatile(packet.add(1)) } as i8 as i32;
+    let dy = unsafe { core::ptr::read_volatile(packet.add(2)) } as i8 as i32;
+    if flags & 0xC0 != 0 { return; }
+    MOUSE_X.store((MOUSE_X.load(Ordering::Relaxed) as i32 + dx).clamp(0,319) as u32, Ordering::Relaxed);
+    MOUSE_Y.store((MOUSE_Y.load(Ordering::Relaxed) as i32 - dy).clamp(0,199) as u32, Ordering::Relaxed);
+    MOUSE_BUTTONS.store(flags & 7, Ordering::Relaxed);
+}
+fn cursor_toggle(x: usize, y: usize) {
+    // XOR cursor pixels: drawing the same shape twice restores the surface.
+    for (dx,dy) in [(0isize,0isize),(1,1),(2,2),(3,3),(4,4),(1,0),(2,0),(3,0),(1,2),(2,3),(3,4)] {
+        let px=x as isize+dx; let py=y as isize+dy;
+        if px>=0 && py>=0 && px<320 && py<200 {
+            let p=unsafe { FB.add(py as usize*SCREEN_W+px as usize) };
+            let old=unsafe { core::ptr::read_volatile(p) };
+            unsafe { core::ptr::write_volatile(p,old^0xFF); }
+        }
+    }
+}
+fn mouse_cursor_poll() {
+    static mut LAST_X: usize=usize::MAX;
+    static mut LAST_Y: usize=usize::MAX;
+    let x=MOUSE_X.load(Ordering::Relaxed) as usize;
+    let y=MOUSE_Y.load(Ordering::Relaxed) as usize;
+    unsafe {
+        if LAST_X!=usize::MAX { cursor_toggle(LAST_X,LAST_Y); }
+        cursor_toggle(x,y);
+        LAST_X=x; LAST_Y=y;
+    }
 }
 fn vga_clear() {
     desktop_initialize();
@@ -384,7 +430,7 @@ unsafe fn init_keyboard() {
         unsafe { outb(0x64, 0x20); } // Read controller configuration byte.
         if unsafe { ps2_wait_output_full() } {
             let config = unsafe { inb(0x60) };
-            let config = (config | 0x01) & !0x10;
+            let config = (config | 0x03) & !0x10; // IRQ1 and IRQ12 enabled.
             if unsafe { ps2_wait_input_empty() } {
                 unsafe { outb(0x64, 0x60); }
                 if unsafe { ps2_wait_input_empty() } {
@@ -411,12 +457,33 @@ unsafe fn init_keyboard() {
         let _ = unsafe { inb(0x60) };
     }
 }
+unsafe fn init_mouse() {
+    if !unsafe { ps2_wait_input_empty() } { return; }
+    unsafe { outb(0x64,0xA8); } // Enable auxiliary PS/2 port.
+    if !unsafe { ps2_wait_input_empty() } { return; }
+    unsafe { outb(0x64,0x20); }
+    if !unsafe { ps2_wait_output_full() } { return; }
+    let config=unsafe { inb(0x60) } | 0x02;
+    if !unsafe { ps2_wait_input_empty() } { return; }
+    unsafe { outb(0x64,0x60); }
+    if !unsafe { ps2_wait_input_empty() } { return; }
+    unsafe { outb(0x60,config); }
+    if !unsafe { ps2_wait_input_empty() } { return; }
+    unsafe { outb(0x64,0xD4); }
+    if !unsafe { ps2_wait_input_empty() } { return; }
+    unsafe { outb(0x60,0xF4); } // Stream packets.
+    if unsafe { ps2_wait_output_full() } && unsafe { inb(0x60) }==0xFA {
+        serial_write("PS/2 mouse IRQ12: ready\\n");
+    } else { serial_write("PS/2 mouse: unavailable\\n"); }
+}
+
 fn shell() -> ! {
     let mut line = [0u8; 64];
     let mut len = 0usize;
     unsafe { VGA_ROW = 0; VGA_COLUMN = 0; }
     console_write("PS/2 keyboard IRQ1: ready\nRUST-OS> ");
     loop {
+        mouse_cursor_poll();
         if let Some(b) = key_dequeue() {
             match b {
                 10 => {
@@ -476,7 +543,7 @@ extern "C" {
     fn isr_16(); fn isr_17(); fn isr_18(); fn isr_19();
     fn isr_20(); fn isr_21(); fn isr_22(); fn isr_23();
     fn isr_24(); fn isr_25(); fn isr_26(); fn isr_27();
-    fn isr_28(); fn isr_29(); fn isr_30(); fn isr_31();
+    fn isr_28(); fn isr_29(); fn isr_30(); fn isr_31(); fn irq_12();
     fn irq_0(); fn irq_1();
 }
 
@@ -496,9 +563,8 @@ fn install_idt() {
     // SAFETY: IDT is initialized before loading its descriptor; handlers are linked ISR stubs.
     unsafe {
         let base = core::ptr::addr_of_mut!(IDT) as *mut IdtEntry;
-        for (vector, handler) in handlers.iter().enumerate() {
-            core::ptr::write(base.add(vector), IdtEntry::interrupt_gate(*handler));
-        }
+        for (vector, handler) in handlers.iter().enumerate() { core::ptr::write(base.add(vector), IdtEntry::interrupt_gate(*handler)); }
+        core::ptr::write(base.add(44), IdtEntry::interrupt_gate(irq_12 as usize));
         let descriptor = Idtr {
             limit: (core::mem::size_of::<IdtEntry>() * IDT_ENTRIES - 1) as u16,
             base: base as u32,
@@ -522,8 +588,8 @@ unsafe fn remap_pic() {
         let _ = master_mask;
         let _ = slave_mask;
         // Enable only the PIT timer and PS/2 keyboard on the master PIC.
-        outb(PIC1_DATA, 0xFC);
-        outb(PIC2_DATA, 0xFF);
+        outb(PIC1_DATA, 0xF8); // Enable PIT, keyboard and slave cascade.
+        outb(PIC2_DATA, 0xEF); // Enable IRQ12 for the auxiliary mouse.
     }
 }
 
@@ -551,6 +617,11 @@ pub extern "C" fn rust_interrupt_dispatch(frame: *const InterruptFrame) {
             keyboard_scancode(scancode);
             // SAFETY: acknowledge the master PIC keyboard interrupt.
             unsafe { outb(PIC1_COMMAND, 0x20); }
+        }
+        44 => {
+            let byte=unsafe { inb(0x60) };
+            mouse_handle_byte(byte);
+            unsafe { outb(PIC2_COMMAND,0x20); outb(PIC1_COMMAND,0x20); }
         }
         _ => {
             // The ISR stub saves EDI, ESI, EBP, saved ESP, EBX, EDX,
@@ -654,6 +725,11 @@ core::arch::global_asm!(
     irq_1:
       push 0
       push 33
+      jmp isr_common
+    .global irq_12
+    irq_12:
+      push 0
+      push 44
       jmp isr_common
     .global isr_common
     isr_common:
