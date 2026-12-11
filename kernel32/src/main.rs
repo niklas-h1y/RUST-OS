@@ -478,27 +478,24 @@ unsafe fn init_mouse() {
 }
 
 fn filesystem_command(command: &str) -> bool {
-    use rust_os_vfs::{DirectoryEntry, NodeKind, MAX_FILE_SIZE};
+    use rust_os_vfs::{NodeKind, MAX_FILE_SIZE};
     let (verb, rest) = match command.split_once(' ') { Some(v) => v, None => (command, "") };
     match verb {
-        "ls" => {
+        "ls" =>         "ls" => {
             let path = if rest.is_empty() { "/" } else { rest };
-            let mut entries = [DirectoryEntry::EMPTY; 8];
-            serial_write("Filesystem ls: reading directory.\\n");
-            match rust_os_vfs::list(path, &mut entries) {
-                Ok(count) => {
-                    serial_write("Filesystem ls: directory read complete.\\n");
+            serial_write("Filesystem ls: reading directory.\n");
+            match rust_os_vfs::list(path, |entry| {
+                console_write(if entry.kind == NodeKind::Directory { "[DIR] " } else { "[FILE] " });
+                console_write(entry.name()); console_write("\n");
+                serial_write("FS entry: "); serial_write(entry.name()); serial_write("\n");
+            }) {
+                Ok(_) => {
+                    serial_write("Filesystem ls: directory read complete.\n");
                     console_write(path); console_write("\n");
-                    for entry in entries.iter().take(count) {
-                        console_write(if entry.kind == NodeKind::Directory { "[DIR] " } else { "[FILE] " });
-                        console_write(entry.name()); console_write("\n");
-                        serial_write("FS entry: "); serial_write(entry.name()); serial_write("\n");
-                    }
                 }
                 Err(_) => console_write("Filesystem: cannot list that directory.\n"),
             }
-        }
-        "mkdir" if !rest.is_empty() => console_write(if rust_os_vfs::mkdir(rest).is_ok() { "Directory created.\n" } else { "Filesystem: mkdir failed.\n" }),
+        } if !rest.is_empty() => console_write(if rust_os_vfs::mkdir(rest).is_ok() { "Directory created.\n" } else { "Filesystem: mkdir failed.\n" }),
         "touch" if !rest.is_empty() => console_write(if rust_os_vfs::write_file(rest, b"").is_ok() { "File created.\n" } else { "Filesystem: touch failed.\n" }),
         "write" if !rest.is_empty() => {
             if let Some((path, data)) = rest.split_once(' ') {
