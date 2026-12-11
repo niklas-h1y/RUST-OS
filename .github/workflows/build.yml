@@ -74,8 +74,42 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          set -euo pipefail
+          rm -f dist/qemu-monitor.sock
           set +e
-          timeout 12s qemu-system-x86_64 -machine pc -m 256M -cdrom dist/rust-os-x86_64.iso -boot d -display none -serial file:dist/qemu-serial.log -monitor none -no-reboot -no-shutdown
+          timeout 12s qemu-system-x86_64 -machine pc -m 256M -cdrom dist/rust-os-x86_64.iso -boot d -display none -serial file:dist/qemu-serial.log -monitor unix:dist/qemu-monitor.sock,server,nowait -no-reboot -no-shutdown &
+          qemu_pid=$!
+          set -e
+          python3 - <<'PY'
+          import os, socket, time
+          serial = "dist/qemu-serial.log"
+          monitor = "dist/qemu-monitor.sock"
+          deadline = time.time() + 8
+          while time.time() < deadline:
+              try:
+                  with open(serial, "r", errors="ignore") as f:
+                      ready = "Interactive shell ready." in f.read()
+              except FileNotFoundError:
+                  ready = False
+              if ready and os.path.exists(monitor):
+                  break
+              time.sleep(0.1)
+          else:
+              try:
+                  with open(serial, "r", errors="ignore") as f: print(f.read())
+              except FileNotFoundError: print("serial log was not created")
+              raise SystemExit("x86_64 kernel did not reach its interactive shell")
+          s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+          s.connect(monitor)
+          time.sleep(0.2)
+          for key in ["h", "e", "l", "p", "ret"]:
+              s.sendall(("sendkey " + key + "\\n").encode())
+              time.sleep(0.15)
+          time.sleep(0.5)
+          s.close()
+          PY
+          set +e
+          wait "$qemu_pid"
           qemu_status=$?
           set -e
           if [ "$qemu_status" -ne 124 ]; then
@@ -86,11 +120,14 @@ jobs:
           cat dist/qemu-serial.log
           grep -F "Kernel entry reached. Starting memory initialization." dist/qemu-serial.log
           grep -F "BIOS E820 map accepted; physical allocator online." dist/qemu-serial.log
-          grep -F "Page-backed heap allocation test: OK" dist/qemu-serial.log
+          grep -F "Multi-page heap allocation test: OK" dist/qemu-serial.log
+          grep -F "Physical page ownership/double-free test: OK" dist/qemu-serial.log
+          grep -F "PCI discovery complete; devices found:" dist/qemu-serial.log
           grep -F "x86_64 GDT/TSS, IDT, PIC and 100 Hz PIT online." dist/qemu-serial.log
           grep -F "PS/2 keyboard IRQ1 enabled." dist/qemu-serial.log
           grep -F "PIT timer interrupt: OK" dist/qemu-serial.log
           grep -F "Interactive shell ready." dist/qemu-serial.log
+          grep -F "Available commands:" dist/qemu-serial.log
       - name: Upload kernel ELF
         uses: actions/upload-artifact@v4
         with:
