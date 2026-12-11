@@ -35,15 +35,19 @@ files). Failed or still-running builds do not have downloadable artifacts.
 
 ## Current implementation status
 
-Phase 1 of the kernel foundation is complete. The next visible target is an
-early x86_64 graphical desktop: framebuffer graphics, a desktop background,
-taskbar, status area, 75 × 75 icons and keyboard-driven launcher. This first
-bootable graphical shell will run in kernel space so it can arrive before
-ring-3 processes and filesystem persistence. Process/syscall work and Phase 2
-storage hardening continue alongside it. The shared no_std process ABI crate
-and validation tests exist; user-mode execution is still future work. See
-PLAN.md and docs/PROCESS_ABI.md. Each push rebuilds the relevant kernel and ISO
-in GitHub Actions; downloadable artifacts are tied to the exact commit SHA.
+The kernel foundation and an early graphical desktop prototype are in
+place. Both independent x86_64 and i686 kernels render a 320x200 logical
+desktop with a taskbar, launcher icons, rounded demonstration windows, visible
+close buttons, PS/2 pointer hit-testing and a keyboard-accessible terminal.
+Terminal text is hidden when its window is closed. Files and Settings remain
+limited demonstration panels; these are not independent user-mode processes,
+and window dragging, focus/z-order, a compositor and native application
+execution remain future work. Process/syscall work and storage hardening
+continue alongside the desktop. The shared no_std process ABI crate and
+validation tests exist; user-mode execution is still future work. See PLAN.md,
+docs/MOUSE_INPUT.md and docs/PROCESS_ABI.md. Each push rebuilds the relevant
+kernel and ISO in GitHub Actions; downloadable artifacts are tied to the exact
+commit SHA.
 
 - Freestanding x86_64 and i686 Rust kernel crates.
 - x86_64 kernel with VGA text console, IRQ-fed PS/2 keyboard queue, and an
