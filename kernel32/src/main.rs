@@ -488,7 +488,13 @@ fn shell() -> ! {
             match b {
                 10 => {
                     console_write("\n");
-                    if &line[..len] == b"help" { console_write("Commands: help, about, version, ticks, pci, clear, layout, fault\n"); }
+                    if &line[..len] == b"help" { console_write("Commands: help, about, version, ticks, pci, clear, layout, apps, fault\n"); }
+                    else if &line[..len] == b"apps" {
+                        console_write("Application directories:\n");
+                        console_write(rust_os_app_model::PROGRAMS_DIR); console_write("\n");
+                        console_write(rust_os_app_model::DESKTOP_DIR); console_write("\n");
+                        console_write(rust_os_app_model::DOWNLOADS_DIR); console_write("\n");
+                    }
                     else if &line[..len] == b"pci" {
                         console_write("PCI devices detected: ");
                         let mut n=PCI_DEVICES.load(Ordering::Relaxed); let mut d=[0u8;10]; let mut k=0;
