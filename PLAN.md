@@ -73,6 +73,7 @@ runtime tests pass.
 
 ### Input and diagnostics
 - [x] Validate automated QEMU keyboard-scancode injection for both x86_64 and i686.
+- [x] Configure PS/2 controller IRQ1 and explicitly enable keyboard scanning on both architectures; verify injected shell input.
 - [x] Add Caps Lock translation and safely discard unsupported E0 extended-key sequences.
 - [ ] Add selectable keyboard layouts and broader extended-key support.
 - [x] Emit saved CPU registers on fatal x86_64 exceptions; include CR2 for page faults.
@@ -91,9 +92,11 @@ identity map. It supports contiguous page runs and records allocator ownership;
 the global allocator accepts requests larger than one page. Small allocations
 still consume a whole page. The x86_64 allocator spin locks now disable local
 interrupts while held and restore the caller's prior interrupt state; multi-core
-stress testing and sub-page reuse remain future work. The i686 kernel has its own independent PCI and keyboard
-implementation; its memory-management work must be tracked and tested
-separately. UEFI bootloader-to-kernel handoff is not yet complete.
+stress testing and sub-page reuse remain future work. The i686 kernel has its own independent PCI and keyboard implementation; it
+now explicitly configures PS/2 controller IRQ1 and enables keyboard scanning.
+Its memory-management work must be tracked and tested separately. The i686
+exception register dump is implemented and builds, but still needs a deliberate
+fault-injection test. UEFI bootloader-to-kernel handoff is not yet complete.
 
 ## Phase 3 — Native user environment — NOT STARTED
 
