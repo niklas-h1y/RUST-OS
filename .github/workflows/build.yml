@@ -148,7 +148,7 @@ jobs:
           grep -F "x86_64 GDT/TSS, IDT, PIC and 100 Hz PIT online." dist/qemu-serial.log
           grep -F "PS/2 keyboard IRQ1 enabled." dist/qemu-serial.log
           grep -F "PIT timer interrupt: OK" dist/qemu-serial.log
-          grep -F "Graphical desktop: VGA mode 13h, 320x200, compact 36x36 launchers and taskbar." dist/qemu-serial.log
+          grep -F "Graphical desktop: VBE 1024x768x24 (or VGA fallback), 3x scaled themed UI." dist/qemu-serial.log
           grep -F "Interactive shell ready." dist/qemu-serial.log
           grep -F "Shell command: help" dist/qemu-serial.log
           grep -F "Shell command: ls" dist/qemu-serial.log
