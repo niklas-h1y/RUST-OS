@@ -40,8 +40,7 @@ pub fn initialize() {
     console::draw_text_at(15,186,"RUST-OS",9);
     console::draw_text_at(208,186,"KERNEL  |  READY",7);
 
-    crate::serial::write_str("Graphical desktop: VGA mode 13h, 320x200, 75x75 icons.
-");
+    crate::serial::write_str("Graphical desktop: VGA mode 13h, 320x200, 75x75 icons.\\n");
 }
 
 fn draw_file_icon(x:usize,y:usize) {
