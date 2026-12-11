@@ -68,6 +68,13 @@ jobs:
           mmd -i dist/iso32/EFI/efiboot.img ::/EFI/BOOT
           mcopy -i dist/iso32/EFI/efiboot.img dist/iso32/EFI/BOOT/BOOTIA32.EFI ::/EFI/BOOT/BOOTIA32.EFI
           xorriso -as mkisofs -R -J -V RUSTOS32 -o dist/rust-os-i686.iso -b boot/bios.img -c boot/boot.cat -boot-load-size 4 -eltorito-alt-boot -e EFI/efiboot.img -no-emul-boot dist/iso32
+      - name: Upload 32-bit kernel ELF (also retained when QEMU fails)
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-os-32bit-kernel-elf
+          path: target/i686-unknown-linux-gnu/release/rust-os-kernel32
+          if-no-files-found: error
+          retention-days: 14
       - name: Test 32-bit BIOS boot, timer and keyboard shell in QEMU
         shell: bash
         run: |
@@ -123,13 +130,6 @@ jobs:
           grep -F "PIT timer interrupt: OK (100 ticks)" dist/qemu-i686-serial.log
           grep -F "PS/2 keyboard IRQ1: ready" dist/qemu-i686-serial.log
           grep -F "Commands: help, about, version, ticks, clear" dist/qemu-i686-serial.log
-      - name: Upload 32-bit kernel ELF
-        uses: actions/upload-artifact@v4
-        with:
-          name: rust-os-32bit-kernel-elf
-          path: target/i686-unknown-linux-gnu/release/rust-os-kernel32
-          if-no-files-found: error
-          retention-days: 14
       - name: Upload IA32 UEFI bootloader
         uses: actions/upload-artifact@v4
         with:
