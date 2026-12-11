@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["kernel", "kernel32", "bootloader", "boot-core", "process-abi", "app-model"]
+members = ["kernel", "kernel32", "bootloader", "boot-core", "process-abi", "app-model", "vfs"]
 default-members = ["kernel"]
 
 [workspace.package]
