@@ -617,6 +617,10 @@ pub extern "C" fn _start(boot_info_address: u32) -> ! {
     // initialize the NOLOAD .bss region before touching Rust static state.
     unsafe { zero_bss(); }
     serial_init();
+    // Load exception gates before physical-memory, heap and VM stress tests.
+    // IF remains clear; PIC/PIT and maskable IRQs are initialized later.
+    install_idt();
+    serial_write("IDT exception gates: OK\n");
     vga_clear();
     vga_write("RUST-OS | 32-BIT KERNEL", 1, 2, 0x0B);
     vga_write("==============================================", 2, 2, 0x0B);
@@ -650,8 +654,6 @@ pub extern "C" fn _start(boot_info_address: u32) -> ! {
     }
     serial_write("i686 paging, owned mapping and page-table reclamation: OK\n");
 
-    install_idt();
-    serial_write("IDT exception gates: OK\n");
     unsafe {
         remap_pic();
         init_pit();
