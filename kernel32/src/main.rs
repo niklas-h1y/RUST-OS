@@ -477,6 +477,9 @@ pub extern "C" fn _start() -> ! {
     }
 }
 
+#[no_mangle]
+pub extern "C" fn rust_eh_personality() {}
+
 #[panic_handler]
 fn panic(_info: &PanicInfo<'_>) -> ! {
     serial_write("\nRUST-OS 32-bit kernel panic.\n");
