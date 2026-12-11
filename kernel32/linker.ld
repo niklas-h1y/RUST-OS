@@ -16,6 +16,7 @@ SECTIONS
     __bss_start = .;
     *(COMMON)
     *(.bss .bss.*)
+    *(.sbss .sbss.*)
     __bss_end = .;
   } :data
   . = ALIGN(4K);
