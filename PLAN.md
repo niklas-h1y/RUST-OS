@@ -1,10 +1,31 @@
 # RUST-OS development plan
 
-**Current focus: Phase 2 — memory, input and hardware hardening.**
-Phase 1 is complete. Phase 2 is in progress on both architecture tracks.
-Phase 3 and Phase 4 are planned, not implemented. Work will proceed through
-Phase 2 before moving to later milestones; Phase 4 details below record the
-intended product design only.
+**Current execution strategy: architecture-first, dependency-driven development.**
+Phase 1 is complete. Phase 2 hardening continues in parallel with the Phase 3
+process/syscall foundations. We will not block the larger user-mode architecture
+on every peripheral feature: storage and filesystem work can proceed alongside
+process isolation, and persistent app loading will integrate once those layers
+are ready. Phase 4 remains design-only until the kernel, process model, storage
+and filesystem foundations are stable.
+
+## Reordered implementation sequence
+
+1. **Build the big system boundary first (Phase 3 foundation):** specify the
+   process model, syscall ABI, privilege transitions, address-space isolation,
+   scheduler and executable loader. Start with a built-in test executable so
+   process work does not wait for a disk driver.
+2. **Fill in supporting kernel services (remaining Phase 2):** finish safe
+   keyboard handling and diagnostics, identify supported storage hardware,
+   implement a block layer, then a filesystem and validated persistent config.
+   Keep both architecture tracks bootable and tested.
+3. **Connect the layers:** load native programs from the filesystem, add process
+   lifecycle and permissions, then implement package installation/update/removal.
+4. **Build the desktop (Phase 4):** only after user processes and persistent
+   storage are dependable, add framebuffer/windowing and the native apps.
+
+This is a change in work order, not a claim that unfinished Phase 2 tasks are
+complete. Every feature still needs architecture-specific build and runtime
+validation before it is checked off.
 
 ## Progress at a glance
 
@@ -98,12 +119,16 @@ keyboard input, PCI enumeration and interactive shell. The i686 exception regist
 and validated by a deliberate unmapped-write test in QEMU CI. UEFI
 bootloader-to-kernel handoff is not yet complete.
 
-## Phase 3 — Native user environment — NOT STARTED
+## Phase 3 — Native user environment — DESIGN STARTED; IMPLEMENTATION NOT STARTED
 
-- [ ] Define a native executable format and stable system-call ABI.
-- [ ] Add process isolation, user mode, scheduling and safe process termination.
-- [ ] Add a native app lifecycle and package manager.
-- [ ] Define application permissions and resource limits.
+- [x] Record the process, privilege, executable-loading and syscall architecture in [docs/PROCESS_ABI.md](docs/PROCESS_ABI.md).
+- [ ] Define and implement the shared syscall number/error ABI on both architectures.
+- [ ] Add ring-3 transitions and TSS-backed trusted kernel stacks on both architectures.
+- [ ] Add isolated per-process address spaces with supervisor-only kernel mappings.
+- [ ] Implement process lifecycle, round-robin scheduling and safe termination.
+- [ ] Implement a validated native ELF loader, initially loading a built-in test image.
+- [ ] Add bounded syscalls for exit, write, yield, getpid and sleep.
+- [ ] Add a native app lifecycle, permissions/resource limits and package manager.
 
 ## Phase 4 — Graphical desktop and applications — DESIGN RECORDED; IMPLEMENTATION NOT STARTED
 
@@ -165,5 +190,5 @@ product direction, not code or asset sources.
   the operating system or undermine the Rust-first design goal.
 - Preserve the working BIOS ISO boot path while implementing features incrementally.
 - Keep the i686 kernel as a separate architecture track.
-- Do not start Phase 4 implementation while the current work is Phase 2.
+- Do not start Phase 4 implementation until the process model, storage and filesystem foundations are stable.
 - Check off a task only after the implementation is committed and validated.
