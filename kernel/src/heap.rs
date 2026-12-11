@@ -8,16 +8,30 @@ use crate::memory::PAGE_SIZE;
 
 pub struct PageHeap;
 static LOCK: AtomicBool = AtomicBool::new(false);
-struct Guard;
+struct Guard { restore_interrupts: bool }
 impl Guard {
     fn acquire() -> Self {
+        // Prevent a local interrupt handler from pre-empting a lock holder and
+        // then spinning forever on the same lock. Preserve the caller's IF.
+        let flags: u64;
+        unsafe {
+            core::arch::asm!("pushfq", "pop {}", out(reg) flags, options(nomem, preserves_flags));
+            core::arch::asm!("cli", options(nomem, nostack));
+        }
         while LOCK.compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed).is_err() {
             core::hint::spin_loop();
         }
-        Self
+        Self { restore_interrupts: flags & (1 << 9) != 0 }
     }
 }
-impl Drop for Guard { fn drop(&mut self) { LOCK.store(false, Ordering::Release); } }
+impl Drop for Guard {
+    fn drop(&mut self) {
+        LOCK.store(false, Ordering::Release);
+        if self.restore_interrupts {
+            unsafe { core::arch::asm!("sti", options(nomem, nostack)); }
+        }
+    }
+}
 
 unsafe impl GlobalAlloc for PageHeap {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
