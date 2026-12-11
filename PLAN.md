@@ -43,12 +43,15 @@ i686 GitHub Actions builds and QEMU boot/input tests.
 
 ## Phase 2 — Memory, input and hardware hardening
 - [ ] Add a reclaiming sub-page allocator (slab/free-list).
-- [ ] Add interrupt-safe synchronization and allocator ownership/double-free checks.
+- [x] Add contiguous multi-page physical allocations and heap requests larger than one page.
+- [ ] Add interrupt-safe synchronization for allocator use from interrupt context.
+- [x] Track allocator-owned pages and reject invalid/repeated frees.
 - [ ] Add general kernel virtual-memory mappings and page-table ownership.
 - [ ] Validate automated QEMU keyboard-scancode injection for both x86_64 and i686.
-- [ ] Improve keyboard translation with layout selection and broader extended-key support.
+- [x] Add Caps Lock translation and safely discard unsupported E0 extended-key sequences.
+- [ ] Add selectable keyboard layouts and broader extended-key support.
 - [ ] Add full exception register dumps, structured log levels and a richer panic screen.
-- [ ] Validate PCI discovery on both architectures.
+- [x] Enumerate PCI buses and multifunction devices in both kernels; expose i686 inventory in the shell.
 - [ ] Add storage controller and block-device drivers.
 - [ ] Add a filesystem and persistent configuration.
 
@@ -58,8 +61,8 @@ allocator accepts requests larger than one page. Both kernels now contain
 Rust PCI configuration-space enumeration, and the i686 shell exposes a `pci`
 diagnostic. The x86_64 keyboard path now handles Caps Lock and filters E0
 extended sequences; the i686 path already had Caps Lock and extended-sequence
-filtering. CI is being extended to inject keyboard commands and verify the
-new hardware diagnostics. The 32-bit kernel remains an independent build and
+filtering. The i686 QEMU test now injects shell commands and checks PCI inventory;
+the x86_64 keyboard-injection regression test is in CI validation. The 32-bit kernel remains an independent build and
 boot track; its memory-management architecture is not yet shared with x86_64.
 
 ## Phase 3 — Native user environment
