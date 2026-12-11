@@ -164,12 +164,16 @@ pub unsafe fn run_stress_test() -> bool {
     unsafe {
         let before = memory::free_page_count();
         const TEST_VIRTUAL: u32 = 0xC000_0000;
-        if !map_owned_page(TEST_VIRTUAL, WRITABLE) { return false; }
-        let Some(physical) = translate(TEST_VIRTUAL) else { return false; };
-        (TEST_VIRTUAL as *mut u32).write(0x5255_5354);
-        if (TEST_VIRTUAL as *const u32).read() != 0x5255_5354 { return false; }
-        if physical % PAGE_SIZE != 0 || !unmap_page(TEST_VIRTUAL) { return false; }
-        if translate(TEST_VIRTUAL).is_some() || unmap_page(TEST_VIRTUAL) { return false; }
+        crate::serial_write("i686 VM test: map\n");
+        if !map_owned_page(TEST_VIRTUAL, WRITABLE) { crate::serial_write("i686 VM test: map failed\n"); return false; }
+        crate::serial_write("i686 VM test: translate\n");
+        let Some(physical) = translate(TEST_VIRTUAL) else { crate::serial_write("i686 VM test: translate failed\n"); return false; };
+        crate::serial_write("i686 VM test: access\n");
+        (TEST_VIRTUAL as *mut u32).write_volatile(0x5255_5354);
+        if (TEST_VIRTUAL as *const u32).read_volatile() != 0x5255_5354 { crate::serial_write("i686 VM test: data mismatch\n"); return false; }
+        crate::serial_write("i686 VM test: unmap\n");
+        if physical % PAGE_SIZE != 0 || !unmap_page(TEST_VIRTUAL) { crate::serial_write("i686 VM test: unmap failed\n"); return false; }
+        if translate(TEST_VIRTUAL).is_some() || unmap_page(TEST_VIRTUAL) { crate::serial_write("i686 VM test: stale mapping\n"); return false; }
         memory::free_page_count() == before
     }
 }
