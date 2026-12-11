@@ -44,6 +44,7 @@ static MOUSE_PACKET_INDEX: AtomicU8 = AtomicU8::new(0);
 static mut MOUSE_PACKET: [u8; 3] = [0; 3];
 static mut VGA_ROW: usize = 0;
 static mut VGA_COLUMN: usize = 0;
+static mut FS_READ_BUFFER: [u8; rust_os_vfs::MAX_FILE_SIZE] = [0; rust_os_vfs::MAX_FILE_SIZE];
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
@@ -515,8 +516,8 @@ fn filesystem_command(command: &str) -> bool {
             } else { console_write("Usage: write /path text\n"); }
         }
         "cat" if !rest.is_empty() => {
-            let mut data = [0u8; MAX_FILE_SIZE];
-            match rust_os_vfs::read_file(rest, &mut data) {
+            let data = unsafe { &mut *core::ptr::addr_of_mut!(FS_READ_BUFFER) };
+            match rust_os_vfs::read_file(rest, data) {
                 Ok(len) => match core::str::from_utf8(&data[..len]) {
                     Ok(text) => { console_write(text); console_write("\n"); }
                     Err(_) => console_write("File is not UTF-8 text.\n"),
