@@ -27,7 +27,7 @@ jobs:
       - name: Install ISO and boot tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y xorriso mtools dosfstools nasm qemu-system-x86
+          sudo apt-get install -y --no-install-recommends xorriso mtools dosfstools nasm binutils qemu-system-x86
       - name: Build 64-bit kernel
         run: cargo build --release --target x86_64-unknown-none -p rust-os-kernel
       - name: Build Rust UEFI bootloader
@@ -37,13 +37,17 @@ jobs:
         run: |
           set -euo pipefail
           KERNEL=target/x86_64-unknown-none/release/rust-os-kernel
-          KERNEL_BYTES=$(stat -c %s "$KERNEL")
+          BIOS_KERNEL=dist/iso/boot/kernel-x86_64.elf
+          mkdir -p dist/iso/boot
+          cp "$KERNEL" "$BIOS_KERNEL"
+          # Debug/symbol tables are not needed by the boot-time ELF loader.
+          strip --strip-all "$BIOS_KERNEL"
+          KERNEL_BYTES=$(stat -c %s "$BIOS_KERNEL")
           KERNEL_SECTORS=$(( (KERNEL_BYTES + 511) / 512 ))
           if [ "$KERNEL_SECTORS" -gt 1024 ]; then
             echo "Kernel ELF exceeds the 512 KiB BIOS staging limit" >&2
             exit 1
           fi
-          mkdir -p dist/iso/boot
           nasm -f bin boot/bios/boot.asm -o dist/iso/boot/bios-sector.bin
           test "$(stat -c %s dist/iso/boot/bios-sector.bin)" -eq 512
           nasm -f bin -D KERNEL_SECTORS="$KERNEL_SECTORS" boot/bios/stage2.asm -o dist/iso/boot/bios-stage2.bin
@@ -51,8 +55,7 @@ jobs:
           truncate -s 1474560 dist/iso/boot/bios.img
           dd if=dist/iso/boot/bios-sector.bin of=dist/iso/boot/bios.img conv=notrunc
           dd if=dist/iso/boot/bios-stage2.bin of=dist/iso/boot/bios.img bs=512 seek=1 conv=notrunc
-          dd if="$KERNEL" of=dist/iso/boot/bios.img bs=512 seek=32 conv=notrunc
-          cp "$KERNEL" dist/iso/boot/kernel-x86_64.elf
+          dd if="$BIOS_KERNEL" of=dist/iso/boot/bios.img bs=512 seek=32 conv=notrunc
       - name: Package BIOS and UEFI bootable ISO
         shell: bash
         run: |
