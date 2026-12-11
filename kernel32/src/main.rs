@@ -734,6 +734,20 @@ pub unsafe extern "C" fn memset(destination: *mut core::ffi::c_void, value: i32,
     destination
 }
 
+
+/// Freestanding comparison primitive required by LLVM's i686 lowering.
+#[no_mangle]
+pub unsafe extern "C" fn bcmp(left: *const u8, right: *const u8, count: usize) -> i32 {
+    for index in 0..count {
+        let a = unsafe { core::ptr::read_volatile(left.add(index)) };
+        let b = unsafe { core::ptr::read_volatile(right.add(index)) };
+        if a != b {
+            return a as i32 - b as i32;
+        }
+    }
+    0
+}
+
 #[no_mangle]
 pub extern "C" fn rust_eh_personality() {}
 
