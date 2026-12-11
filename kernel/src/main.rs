@@ -49,10 +49,10 @@ fn filesystem_command(command: &str) -> bool {
         "ls" => {
             let path = if rest.is_empty() { "/" } else { rest };
             serial::write_str("Filesystem ls: reading directory.\n");
-            match rust_os_vfs::list(path, |entry| {
-                console::write_str(if entry.kind == NodeKind::Directory { "[DIR] " } else { "[FILE] " });
-                console::write_line(entry.name());
-                serial::write_str("FS entry: "); serial::write_str(entry.name()); serial::write_str("\n");
+            match rust_os_vfs::list(path, |name, kind, _size| {
+                console::write_str(if kind == NodeKind::Directory { "[DIR] " } else { "[FILE] " });
+                console::write_line(name);
+                serial::write_str("FS entry: "); serial::write_str(name); serial::write_str("\n");
             }) {
                 Ok(_) => {
                     serial::write_str("Filesystem ls: directory read complete.\n");
