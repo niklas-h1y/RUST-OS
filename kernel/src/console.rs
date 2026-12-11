@@ -81,6 +81,7 @@ pub fn cursor_restore(){
   let(base,pitch,bpp,scale,ox,oy)=(FB_BASE,FB_PITCH,FB_BPP,SCALE,OFFSET_X,OFFSET_Y);
   let bytes=bpp/8;
   for(i,(dx,dy))in CURSOR_POINTS.iter().copied().enumerate(){
+   if CURSOR_X+dx>=LOGICAL_WIDTH||CURSOR_Y+dy>=LOGICAL_HEIGHT{continue;}
    let x=ox+(CURSOR_X+dx)*scale;let y=oy+(CURSOR_Y+dy)*scale;
    for sy in 0..scale.min(4){for sx in 0..scale.min(4){
     let p=(base as *mut u8).add((y+sy)*pitch+(x+sx)*bytes);
