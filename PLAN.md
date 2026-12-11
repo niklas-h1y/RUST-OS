@@ -47,7 +47,7 @@ i686 GitHub Actions builds and QEMU boot/input tests.
 - [ ] Add interrupt-safe synchronization for allocator use from interrupt context.
 - [x] Track allocator-owned pages and reject invalid/repeated frees.
 - [ ] Add general kernel virtual-memory mappings and page-table ownership.
-- [ ] Validate automated QEMU keyboard-scancode injection for both x86_64 and i686.
+- [x] Validate automated QEMU keyboard-scancode injection for both x86_64 and i686.
 - [x] Add Caps Lock translation and safely discard unsupported E0 extended-key sequences.
 - [ ] Add selectable keyboard layouts and broader extended-key support.
 - [ ] Add full exception register dumps, structured log levels and a richer panic screen.
@@ -62,7 +62,7 @@ Rust PCI configuration-space enumeration, and the i686 shell exposes a `pci`
 diagnostic. The x86_64 keyboard path now handles Caps Lock and filters E0
 extended sequences; the i686 path already had Caps Lock and extended-sequence
 filtering. The i686 QEMU test now injects shell commands and checks PCI inventory;
-the x86_64 keyboard-injection regression test is in CI validation. The 32-bit kernel remains an independent build and
+the x86_64 QEMU test now injects `help` and verifies that the shell executes it. The 32-bit kernel remains an independent build and
 boot track; its memory-management architecture is not yet shared with x86_64.
 
 ## Phase 3 — Native user environment
