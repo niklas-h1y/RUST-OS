@@ -189,7 +189,7 @@ mod tests {
     #[test]
     fn rejects_file_range_outside_image() {
         let mut b = valid_image();
-        b[72..80].copy_from_slice(&0xffffu64.to_le_bytes());
+        b[72..80].copy_from_slice(&0x1_0000u64.to_le_bytes());
         assert_eq!(validate_elf64(&b), Err(ElfError::SegmentOutOfBounds));
     }
 
