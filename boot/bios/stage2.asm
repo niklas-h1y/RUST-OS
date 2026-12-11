@@ -150,9 +150,18 @@ protected_mode:
     add eax, 0x200000
     add edi, 8
     loop .map_page
+
+    ; Enable the architectural state required by compiler-generated SSE/SSE2.
+    ; CR0.EM must be clear and CR0.MP set; CR4.OSFXSR and OSXMMEXCPT
+    ; advertise OS support for FXSAVE/FXRSTOR and SIMD exceptions.
+    mov eax, cr0
+    and eax, ~(1 << 2)
+    or eax, (1 << 1)
+    mov cr0, eax
     mov eax, cr4
-    or eax, 1 << 5
+    or eax, (1 << 5) | (1 << 9) | (1 << 10)
     mov cr4, eax
+
     mov ecx, 0xC0000080
     rdmsr
     or eax, 1 << 8
