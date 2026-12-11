@@ -92,6 +92,11 @@ jobs:
                   break
               time.sleep(0.1)
           else:
+              try:
+                  with open(serial, "r", errors="ignore") as f:
+                      print(f.read())
+              except FileNotFoundError:
+                  print("serial log was not created")
               raise SystemExit("kernel did not reach the interactive keyboard prompt")
           s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
           s.connect(monitor)
