@@ -617,22 +617,22 @@ pub extern "C" fn _start(boot_info_address: u32) -> ! {
     if let Err(message) = unsafe { memory::initialize(boot_info_address) } {
         serial_write("FATAL: ");
         serial_write(message);
-        serial_write("\\n");
+        serial_write("\n");
         halt();
     }
-    serial_write("BIOS E820 memory map accepted; i686 physical allocator online.\\n");
+    serial_write("BIOS E820 memory map accepted; i686 physical allocator online.\n");
     if !unsafe { memory::run_stress_tests() } {
-        serial_write("FATAL: i686 physical allocator stress tests failed.\\n");
+        serial_write("FATAL: i686 physical allocator stress tests failed.\n");
         halt();
     }
-    serial_write("i686 physical allocator alignment/exhaustion/reuse/invalid-free tests: OK\\n");
+    serial_write("i686 physical allocator alignment/exhaustion/reuse/invalid-free tests: OK\n");
 
     unsafe { vm::initialize(); }
     if !unsafe { vm::run_stress_test() } {
-        serial_write("FATAL: i686 virtual-memory mapping test failed.\\n");
+        serial_write("FATAL: i686 virtual-memory mapping test failed.\n");
         halt();
     }
-    serial_write("i686 paging, owned mapping and page-table reclamation: OK\\n");
+    serial_write("i686 paging, owned mapping and page-table reclamation: OK\n");
 
     install_idt();
     serial_write("IDT exception gates: OK\n");
