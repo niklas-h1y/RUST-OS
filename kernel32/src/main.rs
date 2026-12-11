@@ -286,10 +286,55 @@ fn keyboard_scancode(sc: u8) {
     };
     key_enqueue(if letter { if shift ^ caps { b } else { a } } else if shift { b } else { a });
 }
+unsafe fn ps2_wait_input_empty() -> bool {
+    for _ in 0..100_000 {
+        if unsafe { inb(0x64) } & 2 == 0 { return true; }
+        core::hint::spin_loop();
+    }
+    false
+}
+
+unsafe fn ps2_wait_output_full() -> bool {
+    for _ in 0..100_000 {
+        if unsafe { inb(0x64) } & 1 != 0 { return true; }
+        core::hint::spin_loop();
+    }
+    false
+}
+
 unsafe fn init_keyboard() {
-    for _ in 0..100_000 { if unsafe { inb(0x64) } & 2 == 0 { break; } }
-    unsafe { outb(0x64, 0xAE); }
-    for _ in 0..32 { if unsafe { inb(0x64) } & 1 == 0 { break; } let _ = unsafe { inb(0x60) }; }
+    // Configure the controller itself, not just the PIC: enable IRQ1 and
+    // ensure the first PS/2 port clock is enabled before starting the device.
+    if unsafe { ps2_wait_input_empty() } {
+        unsafe { outb(0x64, 0x20); } // Read controller configuration byte.
+        if unsafe { ps2_wait_output_full() } {
+            let config = unsafe { inb(0x60) };
+            let config = (config | 0x01) & !0x10;
+            if unsafe { ps2_wait_input_empty() } {
+                unsafe { outb(0x64, 0x60); }
+                if unsafe { ps2_wait_input_empty() } {
+                    unsafe { outb(0x60, config); }
+                }
+            }
+        }
+    }
+
+    if unsafe { ps2_wait_input_empty() } {
+        unsafe { outb(0x64, 0xAE); } // Enable first PS/2 port.
+    }
+    if unsafe { ps2_wait_input_empty() } {
+        unsafe { outb(0x60, 0xF4); } // Enable keyboard scanning.
+        if unsafe { ps2_wait_output_full() } {
+            let response = unsafe { inb(0x60) };
+            if response == 0xFA { return; } // ACK
+        }
+    }
+    // Drain any stale or unexpected controller/device bytes. Timeouts above
+    // are bounded so a missing keyboard cannot hang boot.
+    for _ in 0..32 {
+        if unsafe { inb(0x64) } & 1 == 0 { break; }
+        let _ = unsafe { inb(0x60) };
+    }
 }
 fn shell() -> ! {
     let mut line = [0u8; 64];
