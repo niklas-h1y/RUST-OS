@@ -158,7 +158,7 @@ product direction, not code or asset sources.
 - [ ] Port the framebuffer desktop path to i686 after x86_64 validation.
 
 ### Mouse input implementation status
-The x86_64 kernel has a PS/2 auxiliary-port packet decoder, IRQ12 routing, a bounded VGA cursor and initial left-click launcher selection. This is input groundwork only: native application launching, focus, window management and i686 parity still require implementation and architecture-specific runtime validation.
+Both kernels now have PS/2 auxiliary-port packet decoding, IRQ12 routing, bounded VGA cursors and left-click launcher selection. Button edges are queued by the IRQ handler and hit-tested in the normal shell loop. This is input groundwork only: native application launching, focus, window management, wheel input and architecture-specific runtime validation remain outstanding.
 
 ### First-party applications (native Rust)
 - [ ] **Explorer** — native Rust file manager and desktop file browser. Its
