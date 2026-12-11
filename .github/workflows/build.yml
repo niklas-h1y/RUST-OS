@@ -86,7 +86,8 @@ jobs:
           cat dist/qemu-serial.log
           grep -F "Kernel entry reached. Starting memory initialization." dist/qemu-serial.log
           grep -F "BIOS E820 map accepted; physical allocator online." dist/qemu-serial.log
-          grep -F "x86_64 IDT, PIC and 100 Hz PIT online." dist/qemu-serial.log
+          grep -F "Page-backed heap allocation test: OK" dist/qemu-serial.log
+          grep -F "x86_64 GDT/TSS, IDT, PIC and 100 Hz PIT online." dist/qemu-serial.log
           grep -F "PS/2 keyboard IRQ1 enabled." dist/qemu-serial.log
           grep -F "PIT timer interrupt: OK" dist/qemu-serial.log
           grep -F "Interactive shell ready." dist/qemu-serial.log
