@@ -235,6 +235,12 @@ pub extern "C" fn _start(boot_info_address:u64)->! {
         }
     }
 
+    if rust_os_vfs::initialize().is_err() {
+        serial::write_str("FATAL: RAM filesystem initialization failed.\\n");
+        loop { unsafe { core::arch::asm!("cli; hlt", options(nomem, nostack)); } }
+    }
+    serial::write_str("RAM filesystem mounted; default directories created.\\n");
+
     let layout=Layout::from_size_align(8192,8).unwrap();
     let test=unsafe{GLOBAL_ALLOCATOR.alloc(layout)};
     if test.is_null() {
