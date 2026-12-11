@@ -179,6 +179,8 @@ fn valid_version(version: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
+    use std::format;
     use super::*;
 
     const VALID: &str = "RUSTOS-PACKAGE/1\nid=org.example.paint\nname=Paint\nversion=1.2.0\narch=any\nentry=bin/paint.elf\n";
