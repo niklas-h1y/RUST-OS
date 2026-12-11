@@ -59,8 +59,7 @@ jobs:
           mmd -i dist/iso/EFI/efiboot.img ::/EFI
           mmd -i dist/iso/EFI/efiboot.img ::/EFI/BOOT
           mcopy -i dist/iso/EFI/efiboot.img dist/iso/EFI/BOOT/BOOTX64.EFI ::/EFI/BOOT/BOOTX64.EFI
-          xorriso -as mkisofs -R -J -V RUSTOS64 -o dist/rust-os-x86_64.iso \\
-            -eltorito-alt-boot -e EFI/efiboot.img -no-emul-boot dist/iso
+          xorriso -as mkisofs -R -J -V RUSTOS64 -o dist/rust-os-x86_64.iso -eltorito-alt-boot -e EFI/efiboot.img -no-emul-boot dist/iso
       - name: Upload kernel ELF
         uses: actions/upload-artifact@v4
         with:
