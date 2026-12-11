@@ -80,6 +80,22 @@ pub fn poll_mouse() {
         toggle_pointer(x,y);
         LAST_X=x; LAST_Y=y;
     }
+    if let Some((click_x,click_y,buttons))=crate::mouse::take_click(){
+        if buttons&1!=0 {
+            let selection=if (10..46).contains(&click_x)&&(27..59).contains(&click_y){Some("Files")}
+                else if (56..92).contains(&click_x)&&(27..59).contains(&click_y){Some("Terminal")}
+                else if (102..138).contains(&click_x)&&(27..59).contains(&click_y){Some("Settings")}
+                else{None};
+            if let Some(name)=selection{
+                console::fill_rect(8,110,240,8,1);
+                console::draw_text_at(8,110,"Selected launcher:",7);
+                console::draw_text_at(112,110,name,11);
+                crate::serial::write_str("Mouse left-click selected launcher: ");
+                crate::serial::write_str(name);
+                crate::serial::write_str(" (application launch is not implemented).\\n");
+            }
+        }
+    }
 }
 fn toggle_pointer(x:usize,y:usize){
     let video=0xA0000 as *mut u8;

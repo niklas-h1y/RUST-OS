@@ -152,10 +152,13 @@ product direction, not code or asset sources.
 - [ ] Boot the graphical screen automatically in QEMU and verify framebuffer output in CI.
 
 ### Interactive desktop follow-up
-- [ ] Add mouse input and a cursor.
+- [ ] Complete and validate PS/2 mouse input, cursor movement and button-driven launcher selection.
 - [ ] Add focus handling, movable basic windows and lightweight composition.
 - [ ] Add Settings-backed icon sizing and display options.
 - [ ] Port the framebuffer desktop path to i686 after x86_64 validation.
+
+### Mouse input implementation status
+The x86_64 kernel has a PS/2 auxiliary-port packet decoder, IRQ12 routing, a bounded VGA cursor and initial left-click launcher selection. This is input groundwork only: native application launching, focus, window management and i686 parity still require implementation and architecture-specific runtime validation.
 
 ### First-party applications (native Rust)
 - [ ] **Explorer** — native Rust file manager and desktop file browser. Its
