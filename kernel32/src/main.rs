@@ -471,6 +471,22 @@ core::arch::global_asm!(
 
 #[no_mangle]
 pub extern "C" fn _start() -> ! {
+    // Rust's i686 ABI requires SSE2. Enable OS support before any Rust code
+    // can execute compiler-generated SSE instructions.
+    unsafe {
+        core::arch::asm!(
+            "mov eax, cr0",
+            "and eax, 0xFFFFFFF3",
+            "or eax, 0x00000002",
+            "mov cr0, eax",
+            "mov eax, cr4",
+            "or eax, 0x00000600",
+            "mov cr4, eax",
+            "fninit",
+            lateout("eax") _,
+            options(nostack)
+        );
+    }
     // The BIOS flat-binary loader copies PT_LOAD file bytes only. Explicitly
     // initialize the NOLOAD .bss region before touching Rust static state.
     unsafe { zero_bss(); }
