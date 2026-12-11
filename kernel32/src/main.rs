@@ -83,6 +83,27 @@ struct InterruptFrame {
 
 static mut IDT: [IdtEntry; IDT_ENTRIES] = [IdtEntry::MISSING; IDT_ENTRIES];
 
+extern "C" {
+    static mut __bss_start: u8;
+    static mut __bss_end: u8;
+}
+
+unsafe fn zero_bss() {
+    let mut current = core::ptr::addr_of_mut!(__bss_start);
+    let end = core::ptr::addr_of_mut!(__bss_end);
+    while current < end {
+        core::ptr::write_volatile(current, 0);
+        current = current.add(1);
+    }
+}
+
+fn serial_hex(value: u32) {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    for shift in (0..8).rev() {
+        serial_byte(HEX[((value >> (shift * 4)) & 0xF) as usize]);
+    }
+}
+
 unsafe fn outb(port: u16, value: u8) {
     // SAFETY: caller is executing in ring 0 and selects a hardware I/O port.
     unsafe { core::arch::asm!("out dx, al", in("dx") port, in("al") value, options(nomem, nostack, preserves_flags)); }
@@ -360,8 +381,11 @@ pub extern "C" fn rust_interrupt_dispatch(frame: *const InterruptFrame) {
             unsafe { outb(PIC1_COMMAND, 0x20); }
         }
         _ => {
+            let eip = unsafe { (*frame)._eip };
             serial_write("\nRUST-OS CPU exception, vector ");
             serial_byte(b'0' + (vector % 10) as u8);
+            serial_write(", EIP=0x");
+            serial_hex(eip);
             serial_write(". System halted.\n");
             vga_write("CPU EXCEPTION - SYSTEM HALTED", 24, 2, 0x4F);
             halt();
@@ -445,6 +469,9 @@ core::arch::global_asm!(
 
 #[no_mangle]
 pub extern "C" fn _start() -> ! {
+    // The BIOS flat-binary loader copies PT_LOAD file bytes only. Explicitly
+    // initialize the NOLOAD .bss region before touching Rust static state.
+    unsafe { zero_bss(); }
     serial_init();
     vga_clear();
     vga_write("RUST-OS | 32-BIT KERNEL", 1, 2, 0x0B);
