@@ -18,7 +18,7 @@ pub fn initialize(){
     wait_input();unsafe{outb(0x60,config);}
     wait_input();unsafe{outb(0x64,0xD4);}
     wait_input();unsafe{outb(0x60,0xF4);}
-    if wait_output()&&unsafe{inb(0x60)}==0xFA{crate::serial::write_str("PS/2 mouse IRQ12 enabled.\\n");}
+    if wait_output()&&unsafe{inb(0x60)}==0xFA{crate::serial::write_str("PS/2 mouse IRQ12 enabled.\n");}
 }
 pub fn handle_byte(byte:u8){
     unsafe{
@@ -36,4 +36,5 @@ pub fn handle_byte(byte:u8){
         BUTTONS.store(flags&7,Ordering::Relaxed);
     }
 }
+pub fn buttons()->u8{BUTTONS.load(Ordering::Relaxed)}
 pub fn position()->(usize,usize){(X.load(Ordering::Relaxed) as usize,Y.load(Ordering::Relaxed) as usize)}
