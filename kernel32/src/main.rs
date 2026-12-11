@@ -855,13 +855,13 @@ pub extern "C" fn _start(boot_info_address: u32) -> ! {
     let mut fs_probe_len = 0usize;
     let mut fs_probe_kind = rust_os_vfs::NodeKind::File;
     let mut fs_probe_size = 0u16;
-    match rust_os_vfs::list_entry("/", 0, &mut fs_probe, &mut fs_probe_len, &mut fs_probe_kind, &mut fs_probe_size) {
-        Ok(true) => {
-            serial_write("RAM filesystem root listing smoke test: ");
-            if let Ok(name) = core::str::from_utf8(&fs_probe[..fs_probe_len]) { serial_write(name); }
-            serial_write("\n");
-        }
-        _ => { serial_write("FATAL: RAM filesystem root listing failed.\n"); halt(); }
+    if rust_os_vfs::list_entry("/", 0, &mut fs_probe, &mut fs_probe_len, &mut fs_probe_kind, &mut fs_probe_size) {
+        serial_write("RAM filesystem root listing smoke test: ");
+        if let Ok(name) = core::str::from_utf8(&fs_probe[..fs_probe_len]) { serial_write(name); }
+        serial_write("\n");
+    } else {
+        serial_write("FATAL: RAM filesystem root listing failed.\n");
+        halt();
     }
 
     unsafe { vm::initialize(); }
