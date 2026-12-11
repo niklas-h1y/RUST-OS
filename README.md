@@ -35,17 +35,25 @@ files). Failed or still-running builds do not have downloadable artifacts.
 
 ## Current implementation status
 
+Phase 1 of the x86_64 kernel foundation is complete. The 64-bit release build,
+BIOS/UEFI ISO assembly, and QEMU BIOS boot/shell test pass in GitHub Actions.
+
 - Freestanding x86_64 and i686 Rust kernel crates.
-- x86_64 kernel with VGA text console, polling PS/2 keyboard, and an
-  interactive shell (help, about, version, clear, info, memory).
+- x86_64 kernel with VGA text console, IRQ-fed PS/2 keyboard queue, and an
+  interactive shell (help, about, version, clear, info, memory, ticks).
 - Versioned BIOS boot-information ABI with E820 memory-map handoff.
 - Rust x86_64 physical page bitmap allocator for the first identity-mapped
   GiB; low firmware memory and the kernel image are reserved.
+- Kernel-owned x86_64 GDT/TSS, IDT exception path, legacy PIC, and 100 Hz PIT.
+- Page-backed Rust global allocator (one 4 KiB page per allocation) with a
+  boot-time allocation/deallocation smoke test.
+- Serial panic diagnostics and a VGA panic banner.
 - Custom legacy BIOS two-stage loader for x86_64: disk reads, protected-mode
   and long-mode transition, identity page tables, ELF segment loading, and
   kernel entry handoff.
-- CI builds a BIOS/UEFI ISO and boots the BIOS ISO under QEMU, checking the
-  kernel's serial startup message before uploading artifacts.
+- CI builds a BIOS/UEFI ISO and boots the BIOS ISO under QEMU, checking E820
+  memory initialization, heap smoke test, GDT/TSS and interrupt setup, timer
+  progress, and interactive shell readiness.
 - Rust UEFI applications for x86_64 and IA32. They currently show a boot screen;
   UEFI kernel handoff is not yet implemented.
 
@@ -55,4 +63,4 @@ you do not need to assemble it yourself. The BIOS boot image currently assumes
 a standard PC floppy-emulation El Torito path and a kernel ELF no larger than
 512 KiB. See docs/BOOTLOADER.md for details.
 
-See docs/ROADMAP.md for planned kernel and hardware work.
+See PLAN.md for the active checklist and docs/ROADMAP.md for the milestone map.
