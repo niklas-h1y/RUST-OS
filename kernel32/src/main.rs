@@ -5,7 +5,7 @@
 use core::panic::PanicInfo;
 
 const COM1: u16 = 0x3F8;
-const VGA_BUFFER: *mut u16 = 0xB8000;
+const VGA_BUFFER: *mut u16 = 0xB8000 as *mut u16;
 const VGA_WIDTH: usize = 80;
 const VGA_HEIGHT: usize = 25;
 
@@ -99,7 +99,7 @@ pub extern "C" fn _start() -> ! {
     display("BIOS boot and protected-mode handoff: OK", 8, 0x0A);
     display("Basic VGA text output: OK", 9, 0x0A);
     display("Next: interrupts, timer and physical memory.", 12, 0x0E);
-    vga_write("Kernel is running. CPU halted safely.", 22, 0x07);
+    vga_write("Kernel is running. CPU halted safely.", 22, 2, 0x07);
     serial_write("\nKernel reached stable halt state.\n");
     halt()
 }
@@ -107,6 +107,6 @@ pub extern "C" fn _start() -> ! {
 #[panic_handler]
 fn panic(_info: &PanicInfo<'_>) -> ! {
     serial_write("\nRUST-OS 32-bit kernel panic.\n");
-    vga_write("KERNEL PANIC - system halted", 24, 0x4F);
+    vga_write("KERNEL PANIC - system halted", 24, 2, 0x4F);
     halt()
 }
