@@ -12,7 +12,8 @@ mod heap;
 mod memory;
 mod serial;
 
-use core::panic::PanicInfo;\nuse core::alloc::{GlobalAlloc, Layout};
+use core::panic::PanicInfo;
+use core::alloc::{GlobalAlloc, Layout};
 
 #[global_allocator]
 static GLOBAL_ALLOCATOR: heap::PageHeap = heap::PageHeap;
@@ -105,13 +106,16 @@ fn shell() -> ! {
     let mut line = [0u8; LINE_CAPACITY];
     let mut length = 0usize;
     prompt();
-    serial::write_str("Interactive shell ready.\n");
+    serial::write_str("Interactive shell ready.
+");
 
     loop {
         if let Some(byte) = keyboard::read_char() {
             match byte {
-                b'\n' => {
-                    console::write_byte(b'\n');
+                b'
+' => {
+                    console::write_byte(b'
+');
                     execute(&line[..length]);
                     line = [0; LINE_CAPACITY];
                     length = 0;
@@ -140,30 +144,49 @@ fn shell() -> ! {
 #[no_mangle]
 pub extern "C" fn _start(boot_info_address: u64) -> ! {
     serial::initialize();
-    serial::write_str("\nRUST-OS | kernel ");
+    serial::write_str("
+RUST-OS | kernel ");
     serial::write_str(VERSION);
-    serial::write_str("\nKernel entry reached. Starting memory initialization.\n");
+    serial::write_str("
+Kernel entry reached. Starting memory initialization.
+");
 
     let boot_info = boot_info_address as *const BootInfo;
     // SAFETY: the BIOS loader passes a fixed boot-info address in RDI and
     // identity-maps the first GiB before jumping to this entry point.
     match unsafe { memory::initialize(boot_info) } {
-        Ok(()) => serial::write_str("BIOS E820 map accepted; physical allocator online.\n"),
+        Ok(()) => serial::write_str("BIOS E820 map accepted; physical allocator online.
+"),
         Err(_) => {
-            serial::write_str("FATAL: BIOS memory map missing or invalid.\n");
+            serial::write_str("FATAL: BIOS memory map missing or invalid.
+");
             loop {
                 unsafe { core::arch::asm!("cli; hlt", options(nomem, nostack)); }
             }
         }
     }
 
-    let heap_test_layout = Layout::from_size_align(64, 8).unwrap();\n    let heap_test = unsafe { GLOBAL_ALLOCATOR.alloc(heap_test_layout) };\n    if heap_test.is_null() {\n        serial::write_str("FATAL: page-backed heap smoke test failed.\\n");\n        loop { unsafe { core::arch::asm!("cli; hlt", options(nomem, nostack)); } }\n    }\n    unsafe { GLOBAL_ALLOCATOR.dealloc(heap_test, heap_test_layout); }\n    serial::write_str("Page-backed heap allocation test: OK\\n");\n\n    interrupts::initialize();
-    serial::write_str("x86_64 IDT, PIC and 100 Hz PIT online.\n");
-    serial::write_str("PS/2 keyboard IRQ1 enabled.\n");
+    let heap_test_layout = Layout::from_size_align(64, 8).unwrap();
+    let heap_test = unsafe { GLOBAL_ALLOCATOR.alloc(heap_test_layout) };
+    if heap_test.is_null() {
+        serial::write_str("FATAL: page-backed heap smoke test failed.\
+");
+        loop { unsafe { core::arch::asm!("cli; hlt", options(nomem, nostack)); } }
+    }
+    unsafe { GLOBAL_ALLOCATOR.dealloc(heap_test, heap_test_layout); }
+    serial::write_str("Page-backed heap allocation test: OK\
+");
+
+    interrupts::initialize();
+    serial::write_str("x86_64 IDT, PIC and 100 Hz PIT online.
+");
+    serial::write_str("PS/2 keyboard IRQ1 enabled.
+");
     while interrupts::ticks() == 0 {
         unsafe { core::arch::asm!("hlt", options(nomem, nostack)); }
     }
-    serial::write_str("PIT timer interrupt: OK\n");
+    serial::write_str("PIT timer interrupt: OK
+");
     banner();
     shell()
 }
@@ -175,8 +198,11 @@ impl core::fmt::Write for SerialWriter {
 
 #[panic_handler]
 fn panic(info: &PanicInfo<'_>) -> ! {
-    serial::write_str("\n*** RUST-OS KERNEL PANIC ***\n");
-    let _ = core::fmt::write(&mut SerialWriter, format_args!("Panic: {}\n", info.message()));
+    serial::write_str("
+*** RUST-OS KERNEL PANIC ***
+");
+    let _ = core::fmt::write(&mut SerialWriter, format_args!("Panic: {}
+", info.message()));
     console::set_color(0x4f);
     console::write_line("");
     console::write_line("*** KERNEL PANIC ***");
@@ -185,7 +211,8 @@ fn panic(info: &PanicInfo<'_>) -> ! {
         serial::write_str(location.file());
         serial::write_str(":");
         serial::write_u32(location.line());
-        serial::write_str("\n");
+        serial::write_str("
+");
         console::write_str("Source: ");
         console::write_line(location.file());
     }
