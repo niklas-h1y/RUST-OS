@@ -154,6 +154,7 @@ fn pci_discover()->u32 {
                 let class=pci_config(bus,device,function,0x08);
                 if (class>>24) as u8==0x01 {
                     storage+=1;
+                    log_info("PCI storage controller detected");
                     serial_write("PCI storage controller class/subclass/prog-if=0x");
                     serial_hex((class>>8)&0x00ff_ffff);
                     serial_write("\n");
@@ -205,6 +206,10 @@ fn serial_write(text: &str) {
         serial_byte(byte);
     }
 }
+
+fn log_info(message: &str) { serial_write("[INFO] "); serial_write(message); serial_write("\n"); }
+fn log_warn(message: &str) { serial_write("[WARN] "); serial_write(message); serial_write("\n"); }
+fn log_error(message: &str) { serial_write("[ERROR] "); serial_write(message); serial_write("\n"); }
 
 fn vga_clear() {
     // SAFETY: VGA text memory is available at this address on the BIOS display path.
