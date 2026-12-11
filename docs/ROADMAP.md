@@ -74,6 +74,13 @@ graphical shell, while those systems continue in parallel.
 
 ## Milestone 0.6 — Interactive desktop and native apps
 
+A first interactive desktop prototype now exists independently in both kernel
+tracks: double-click launcher panels, basic file-row selection, an x86_64
+theme selector, close buttons, and a terminal that is not painted while closed.
+Typing at the desktop opens the terminal for keyboard-only recovery. This is
+still a kernel-rendered prototype, not a completed window manager: dragging,
+focus/z-order, a compositor and native application processes remain open work.
+
 - [ ] Add mouse input, cursor, focus handling and basic movable windows.
 - [ ] Add lightweight window composition and desktop settings.
 - [ ] Add the native process/app lifecycle and connect apps to kernel services.
