@@ -181,8 +181,12 @@ impl FileSystem {
         Ok(())
     }
 
-    pub fn list<F>(&self, path: &str, mut visitor: F) -> Result<usize, FsError>
-    where F: FnMut(&str, NodeKind, u16) {
+    pub fn list_entry(
+        &self,
+        path: &str,
+        ordinal: usize,
+        name_output: &mut [u8; MAX_NAME],
+    ) -> Result<Option<(usize, NodeKind, u16)>, FsError> {
         self.ensure_ready()?;
         let path = Self::validate_path(path)?;
         let parent_index = self.find(path).ok_or(FsError::NotFound)?;
@@ -191,14 +195,15 @@ impl FileSystem {
         for node in self.nodes.iter().filter(|node| node.used) {
             let full = &node.path[..node.path_len as usize];
             if full == path || Self::parent_path(full) != path { continue; }
-            let name = Self::basename(full);
-            let name = core::str::from_utf8(name).unwrap_or("");
-            visitor(name, node.kind, node.data_len);
+            if count == ordinal {
+                let name = Self::basename(full);
+                for index in 0..name.len() { name_output[index] = name[index]; }
+                return Ok(Some((name.len(), node.kind, node.data_len)));
+            }
             count += 1;
         }
-        Ok(count)
+        Ok(None)
     }
-
     pub fn exists(&self, path: &str) -> bool {
         Self::validate_path(path).ok().and_then(|p| self.find(p)).is_some()
     }
@@ -241,10 +246,13 @@ pub fn remove(path: &str) -> Result<(), FsError> {
     let _guard = Guard::acquire();
     unsafe { (&mut *core::ptr::addr_of_mut!(FILE_SYSTEM)).remove(path) }
 }
-pub fn list<F>(path: &str, visitor: F) -> Result<usize, FsError>
-where F: FnMut(&str, NodeKind, u16) {
+pub fn list_entry(
+    path: &str,
+    ordinal: usize,
+    name_output: &mut [u8; MAX_NAME],
+) -> Result<Option<(usize, NodeKind, u16)>, FsError> {
     let _guard = Guard::acquire();
-    unsafe { (&*core::ptr::addr_of!(FILE_SYSTEM)).list(path, visitor) }
+    unsafe { (&*core::ptr::addr_of!(FILE_SYSTEM)).list_entry(path, ordinal, name_output) }
 }
 pub fn exists(path: &str) -> bool {
     let _guard = Guard::acquire();
@@ -304,13 +312,11 @@ mod tests {
         fs.format().unwrap();
         fs.mkdir("/Programs/paint").unwrap();
         fs.write_file("/Programs/paint/manifest", b"native").unwrap();
-        let mut count = 0usize;
-        fs.list("/Programs", |name, kind, _size| {
-            count += 1;
-            assert_eq!(name, "paint");
-            assert_eq!(kind, NodeKind::Directory);
-        }).unwrap();
-        assert_eq!(count, 1);
+        let mut name = [0u8; MAX_NAME];
+        let item = fs.list_entry("/Programs", 0, &mut name).unwrap().unwrap();
+        assert_eq!(&name[..item.0], b"paint");
+        assert_eq!(item.1, NodeKind::Directory);
+        assert_eq!(fs.list_entry("/Programs", 1, &mut name).unwrap(), None);
     }
     #[test]
     fn enforces_file_size_and_output_capacity() {
