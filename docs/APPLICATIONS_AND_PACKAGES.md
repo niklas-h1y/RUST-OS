@@ -1,8 +1,8 @@
 # RUST-OS application layout and package format
 
-**Status:** shared metadata model implemented; filesystem, Explorer, Installer UI,
-archive extraction, WebView download integration and native process launching
-are not implemented yet.
+**Status:** shared package metadata and RAM filesystem implemented in both
+kernels; persistent storage, Explorer UI, Installer UI, archive extraction,
+WebView download integration and native process launching remain future work.
 
 ## Filesystem layout
 
@@ -38,11 +38,11 @@ identifier is lowercase ASCII reverse-DNS-style text. The entry path is
 relative to the package directory; absolute paths, backslashes, empty path
 components, `.` and `..` components are rejected.
 
-The first shared implementation parses and validates metadata only. A future
-archive container must carry this manifest and payload files, and the Installer
-must validate every archive member path before writing anything. Package
-installation must be transactional: stage files under `/Temp/`, verify the
-whole package, then atomically publish it under `/Programs/`.
+The shared `rust-os-vfs` crate currently supplies a bounded RAM filesystem.
+A future archive container must carry this manifest and payload files, and the
+Installer must validate every archive member path before writing anything.
+Package installation must be transactional: stage files under `/Temp/`, verify
+the whole package, then atomically publish it under `/Programs/`.
 
 ## Desktop shortcuts
 
