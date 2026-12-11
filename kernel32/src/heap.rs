@@ -226,6 +226,6 @@ pub unsafe fn run_stress_tests(allocator: &PageHeap) -> bool {
         let reused = allocator.alloc(small);
         if reused.is_null() { return stress_failure("i686 allocator stress: slab reuse failed\n"); }
         allocator.dealloc(reused, small);
-        if memory::free_page_count() == before { true } else { stress_failure("i686 allocator stress: reuse did not reclaim slab\\n") }
+        if memory::free_page_count() == before { true } else { stress_failure("i686 allocator stress: reuse did not reclaim slab\n") }
     }
 }
