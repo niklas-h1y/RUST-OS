@@ -6,7 +6,7 @@
 - [x] Create separate x86_64 and i686 kernel crates.
 - [x] Define kernel entry symbols and serial diagnostics.
 - [x] Add an 80x25 VGA text console for the legacy PC display path.
-- [x] Add polling PS/2 keyboard input and a first command shell (help, about, version, clear, info).
+- [x] Add polling PS/2 keyboard input and a first command shell.
 - [x] Provide panic handlers and safe halt loops.
 - [x] Build custom Rust UEFI applications for x86_64 and IA32.
 - [x] Add separate 64-bit and 32-bit CI workflows.
@@ -14,32 +14,34 @@
 - [x] Add a two-stage BIOS loader that reads, loads, and jumps to the x86_64 kernel.
 - [x] Add a QEMU BIOS boot test that checks the kernel serial startup message.
 - [ ] Load the x86_64 kernel from the EFI system partition.
-- [ ] Pass a documented boot-information structure and firmware memory map.
-- [ ] Add a BIOS memory map handoff and integrate the shared ELF validator.
-
-The x86_64 BIOS path is now intended to reach the kernel shell. The UEFI
-applications still display their own boot screen and do not yet start either
-kernel. The i686 kernel also remains a separate bring-up track.
+- [x] Define a versioned BIOS boot-information structure.
+- [x] Collect and hand off the BIOS E820 memory map to the x86_64 kernel.
+- [ ] Integrate the shared Rust ELF validator into the BIOS loader.
 
 ## Milestone 0.2 — CPU and memory foundations
 
-- [x] Add i686 IDT gates and assembly exception/IRQ entry stubs (initial implementation; QEMU validation in CI).
-- [x] Remap the legacy PIC and configure a 100 Hz PIT timer on i686 (QEMU tick assertion in CI).
-- [x] Validate the IRQ1 PS/2 set-1 keyboard driver and single-producer/single-consumer input queue in QEMU CI.
-- [x] Validate the initial i686 interactive command shell (help, about, version, ticks, clear) in QEMU CI.
-- [ ] Parse and validate the firmware/BIOS memory map.
-- [ ] Establish a kernel-owned physical page allocator.
-- [ ] Build and activate kernel virtual memory mappings.
-- [ ] Install a Global Descriptor Table and Task State Segment (x86).
-- [ ] Install an Interrupt Descriptor Table and exception handlers.
-- [x] Replace polling keyboard input with IRQ1-driven input on i686 (QEMU keyboard-injection test passes).
+- [x] Add i686 IDT gates and assembly exception/IRQ entry stubs.
+- [x] Remap the legacy PIC and configure a 100 Hz PIT timer on i686.
+- [x] Validate the IRQ1 PS/2 set-1 keyboard driver and input queue in QEMU CI.
+- [x] Validate the initial i686 interactive command shell in QEMU CI.
+- [x] Parse and validate the BIOS memory-map handoff in the x86_64 kernel.
+- [x] Establish an x86_64 kernel-owned physical page bitmap allocator.
+- [ ] Build and activate general kernel virtual-memory mappings.
+- [ ] Install an x86_64 Global Descriptor Table and Task State Segment.
+- [ ] Install an x86_64 Interrupt Descriptor Table and exception handlers.
+- [ ] Add x86_64 timer and interrupt-controller support.
+- [ ] Add a kernel heap allocator and synchronization primitives.
 - [ ] Add a panic screen and structured serial logging.
+
+The first x86_64 allocator manages page frames below 1 GiB, matching the
+current identity map. The allocator is an early single-core implementation;
+interrupt-safe locking, virtual-memory ownership and reclaim policies remain
+future work. The i686 and UEFI tracks are intentionally unchanged by this
+handoff milestone.
 
 ## Milestone 0.3 — Hardware and core services
 
 - [ ] Discover PCI devices.
-- [ ] Add timer and interrupt-controller support.
-- [ ] Add a heap allocator and kernel synchronization primitives.
 - [ ] Add storage and input drivers.
 
 ## Milestone 0.4 — User environment
@@ -65,8 +67,8 @@ planned product milestone, not something the current text-mode kernel provides.
 ## Engineering constraints
 
 - Kernel and boot-stage implementation is Rust-first and no_std; minimal
-  assembly is allowed where required for firmware entry and CPU mode switches.
-- No operating-system source code is copied from another project.
+  assembly is allowed only where firmware entry and CPU mode switches require it.
+- No operating-system source code or files are copied from another repository.
 - Dependencies must be reviewed and used as libraries, not as substitute OSes.
 - Both architecture tracks must have independent reproducible builds.
 - A feature is marked complete only after it has been built and tested.
