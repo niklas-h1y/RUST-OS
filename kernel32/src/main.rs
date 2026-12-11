@@ -89,11 +89,13 @@ extern "C" {
 }
 
 unsafe fn zero_bss() {
-    let mut current = core::ptr::addr_of_mut!(__bss_start);
-    let end = core::ptr::addr_of_mut!(__bss_end);
+    let mut current = unsafe { core::ptr::addr_of_mut!(__bss_start) };
+    let end = unsafe { core::ptr::addr_of_mut!(__bss_end) };
     while current < end {
-        core::ptr::write_volatile(current, 0);
-        current = current.add(1);
+        unsafe {
+            core::ptr::write_volatile(current, 0);
+            current = current.add(1);
+        }
     }
 }
 
