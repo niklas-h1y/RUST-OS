@@ -42,6 +42,12 @@ jobs:
           test "$(stat -c %s /tmp/rust-os-stage2-i686.bin)" -eq $((30 * 512))
       - name: Build 64-bit kernel
         run: cargo build --release --target x86_64-unknown-none -p rust-os-kernel
+      - name: Retain 64-bit kernel ELF for runtime diagnostics
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-os-64bit-kernel-debug
+          path: target/x86_64-unknown-none/release/rust-os-kernel
+          if-no-files-found: error
       - name: Build 32-bit kernel
         run: cargo build --release --target i686-unknown-linux-gnu -p rust-os-kernel32
       - name: Build Rust UEFI bootloader
