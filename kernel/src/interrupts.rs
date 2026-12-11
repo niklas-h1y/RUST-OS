@@ -169,8 +169,13 @@ pub fn initialize() {
         for _ in 0..100_000 {
             if inb(0x64)&1!=0 { let response=inb(0x60); if response==0xfa { break; } }
         }
-        core::arch::asm!("sti", options(nomem,nostack));
     }
+}
+
+/// Enable maskable interrupts only after early memory/VM initialization and
+/// diagnostics have completed.
+pub fn enable() {
+    unsafe { core::arch::asm!("sti", options(nomem,nostack)); }
 }
 
 pub fn ticks()->u64 { TICKS.load(Ordering::Relaxed) }
