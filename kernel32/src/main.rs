@@ -692,6 +692,7 @@ fn shell() -> ! {
     loop {
         mouse_cursor_poll();
         if let Some(b) = key_dequeue() {
+            if unsafe { ACTIVE_WINDOW != 2 } && b != 27 { continue; }
             match b {
                 27 => { desktop_initialize(); unsafe { VGA_ROW = 0; VGA_COLUMN = 0; } console_write("RUST-OS> "); }
                 10 => {
