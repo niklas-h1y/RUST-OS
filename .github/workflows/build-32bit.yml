@@ -117,7 +117,7 @@ jobs:
           s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
           s.connect(monitor)
           time.sleep(0.2)
-          for key in ["h", "e", "l", "p", "ret", "p", "c", "i", "ret"]:
+          for key in ["h", "e", "l", "p", "ret", "p", "c", "i", "ret", "f", "a", "u", "l", "t", "ret"]:
               s.sendall(("sendkey " + key + "\n").encode())
               time.sleep(0.15)
           time.sleep(0.5)
@@ -141,6 +141,10 @@ jobs:
           grep -F "PCI discovery complete; devices found:" dist/qemu-i686-serial.log
           grep -F "Commands: help, about, version, ticks, pci, clear" dist/qemu-i686-serial.log
           grep -F "PCI devices detected:" dist/qemu-i686-serial.log
+          grep -F "Commands: help, about, version, ticks, pci, clear, fault" dist/qemu-i686-serial.log
+          grep -F "[FATAL] CPU exception vector=0x0000000E" dist/qemu-i686-serial.log
+          grep -F "CR2=0x30000000" dist/qemu-i686-serial.log
+          grep -F "System halted." dist/qemu-i686-serial.log
       - name: Upload IA32 UEFI bootloader
         uses: actions/upload-artifact@v4
         with:
