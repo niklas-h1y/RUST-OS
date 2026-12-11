@@ -1,0 +1,59 @@
+name: RUST-OS build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-os-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build kernel and package ISO
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        if: ${{ hashFiles('Cargo.toml') != '' }}
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-none
+          components: rust-src, llvm-tools-preview
+
+      - name: Install ISO packaging tools
+        if: ${{ hashFiles('Cargo.toml') != '' }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xorriso mtools
+
+      - name: Build kernel
+        if: ${{ hashFiles('Cargo.toml') != '' }}
+        run: cargo build --release --target x86_64-unknown-none
+
+      - name: Build bootable ISO
+        if: ${{ hashFiles('Cargo.toml') != '' && hashFiles('xtask/Cargo.toml') != '' }}
+        run: cargo run --release -p xtask -- iso
+
+      - name: Upload ISO
+        if: ${{ hashFiles('dist/*.iso') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-os-iso
+          path: dist/*.iso
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Report bootstrap status
+        if: ${{ hashFiles('Cargo.toml') == '' }}
+        run: |
+          echo "The repository does not contain a Cargo project yet."
+          echo "ISO generation will activate when the Rust kernel and xtask ISO packager are added."
