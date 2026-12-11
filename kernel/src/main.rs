@@ -71,6 +71,10 @@ fn execute(line:&[u8]) {
             console::write_line(rust_os_app_model::PROGRAMS_DIR);
             console::write_line(rust_os_app_model::DESKTOP_DIR);
             console::write_line(rust_os_app_model::DOWNLOADS_DIR);
+            serial::write_str("Application directories: ");
+            serial::write_str(rust_os_app_model::PROGRAMS_DIR); serial::write_str(" ");
+            serial::write_str(rust_os_app_model::DESKTOP_DIR); serial::write_str(" ");
+            serial::write_str(rust_os_app_model::DOWNLOADS_DIR); serial::write_str("\\n");
         },
         "layout"=>{console::write_str("Keyboard layout: ");console::write_line(keyboard::layout_name());},
         "layout us"=>{keyboard::set_layout(false);console::write_line("Keyboard layout set to US English.");},
