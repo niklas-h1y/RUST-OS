@@ -64,7 +64,7 @@ unsafe fn install_gdt() {
         ist:[double_fault_top,0,0,0,0,0,0], reserved2:0,
         reserved3:0, iomap_base:core::mem::size_of::<TaskStateSegment>() as u16,
     };
-    core::ptr::addr_of_mut!(TSS).write(tss);
+    unsafe { core::ptr::addr_of_mut!(TSS).write(tss); }
     let base = core::ptr::addr_of!(TSS) as u64;
     let limit = (core::mem::size_of::<TaskStateSegment>() - 1) as u64;
     let tss_low = (limit & 0xffff)
@@ -73,13 +73,15 @@ unsafe fn install_gdt() {
         | ((limit & 0x000f_0000) << 32)
         | ((base & 0xff00_0000) << 32);
     let gdt = core::ptr::addr_of_mut!(GDT).cast::<u64>();
-    gdt.add(0).write(0);
-    gdt.add(1).write(0x00af_9a00_0000_ffff);
-    gdt.add(2).write(0x00cf_9200_0000_ffff);
-    gdt.add(3).write(tss_low);
-    gdt.add(4).write(base >> 32);
+    unsafe {
+        gdt.add(0).write(0);
+        gdt.add(1).write(0x00af_9a00_0000_ffff);
+        gdt.add(2).write(0x00cf_9200_0000_ffff);
+        gdt.add(3).write(tss_low);
+        gdt.add(4).write(base >> 32);
+    }
     let descriptor = Gdtr { limit:(5 * 8 - 1) as u16, base:gdt as u64 };
-    core::arch::asm!(
+    unsafe { core::arch::asm!(
         "lgdt [{gdtr}]",
         "push 0x08",
         "lea rax, [rip + 1f]",
@@ -94,7 +96,7 @@ unsafe fn install_gdt() {
         "ltr ax",
         gdtr=in(reg) &descriptor,
         lateout("rax") _,
-    );
+    ); }
 }
 
 pub fn initialize() {
