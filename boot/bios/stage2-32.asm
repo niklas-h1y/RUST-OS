@@ -67,6 +67,32 @@ real_start:
     dec si
     jnz .read
 
+    ; Collect the BIOS E820 map into the shared low-memory handoff area.
+    xor ax, ax
+    mov es, ax
+    mov word [e820_count], 0
+    xor ebx, ebx
+.e820_next:
+    cmp word [e820_count], 64
+    jae .e820_done
+    mov di, [e820_count]
+    imul di, 24
+    add di, 0x5100
+    mov dword [es:di + 20], 1
+    mov eax, 0xE820
+    mov edx, 0x534D4150
+    mov ecx, 24
+    int 0x15
+    jc .e820_done
+    cmp eax, 0x534D4150
+    jne .e820_done
+    cmp ecx, 20
+    jb .e820_done
+    inc word [e820_count]
+    test ebx, ebx
+    jnz .e820_next
+.e820_done:
+
     ; A20 fast gate.
     in al, 0x92
     or al, 2
@@ -98,9 +124,23 @@ protected_mode:
     mov ds, ax
     mov es, ax
     mov ss, ax
-    ; _start is entered by JMP, not CALL. Supply the i686 SysV entry alignment
-    ; (ESP = 12 mod 16, as if a return address had been pushed).
-    mov esp, 0x9EFFC
+    ; Build the same fixed-width BootInfo ABI used by the x86_64 loader.
+    mov dword [0x5000], 0x54535552
+    mov dword [0x5004], 0x4942534F
+    mov dword [0x5008], 1
+    mov dword [0x500C], 40
+    mov dword [0x5010], 0x5100
+    mov dword [0x5014], 0
+    movzx eax, word [e820_count]
+    mov dword [0x5018], eax
+    mov dword [0x501C], 24
+    mov al, [boot_drive]
+    mov byte [0x5020], al
+
+    ; _start receives BootInfo* as its first cdecl argument.
+    mov esp, 0x9EFF8
+    mov dword [esp], 0
+    mov dword [esp + 4], 0x5000
     cld
 
     ; Copy the staged flat kernel from 0x10000 to its linked address 1 MiB.
@@ -126,6 +166,7 @@ boot_drive db 0
 cylinder db 0
 head db 0
 sector db 0
+e820_count dw 0
 disk_message db 13,10,"RUST-OS i686: kernel disk read failed.",13,10,0
 
 times (30 * 512) - ($ - $$) db 0
