@@ -314,6 +314,7 @@ core::arch::global_asm!(
       sub esp, 12
       push eax
       call rust_interrupt_dispatch
+      mov eax, [esp]
       mov esp, eax
       popad
       add esp, 8
