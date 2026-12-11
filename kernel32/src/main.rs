@@ -50,6 +50,14 @@ static MOUSE_PACKET_INDEX: AtomicU8 = AtomicU8::new(0);
 static mut MOUSE_PACKET: [u8; 3] = [0; 3];
 static mut ACTIVE_WINDOW: u8 = 0;
 static mut SELECTED_FILE: u8 = 0;
+static mut WINDOW_X: usize = 20;
+static mut WINDOW_Y: usize = 30;
+static mut WINDOW_MAXIMIZED: bool = false;
+static mut WINDOW_DRAGGING: bool = false;
+static mut DRAG_OFFSET_X: usize = 0;
+static mut DRAG_OFFSET_Y: usize = 0;
+static mut TERM_X: usize = 36;
+static mut TERM_Y: usize = 102;
 static mut VGA_ROW: usize = 0;
 static mut VGA_COLUMN: usize = 0;
 static mut FS_READ_BUFFER: [u8; rust_os_vfs::MAX_FILE_SIZE] = [0; rust_os_vfs::MAX_FILE_SIZE];
@@ -320,9 +328,62 @@ fn vga_write(text: &str, row: usize, column: usize, color: u8) {
         x += 8;
     }
 }
+fn draw_text_at(x:usize,y:usize,text:&str,color:u8){
+    for(index,byte)in text.bytes().enumerate(){glyph(byte,x+index*8,y,color);}
+}
+fn window_control(x:usize,y:usize,kind:u8){
+    let color=match kind{0=>5,1=>7,_=>6};
+    rounded_panel(x,y,13,13,color,color);
+    match kind{
+        0=>for i in 0..5{pixel(x+4+i,y+4+i,15);pixel(x+8-i,y+4+i,15);},
+        1=>fill_rect(x+3,y+8,7,2,15),
+        _=>{pixel(x+3,y+3,15);pixel(x+9,y+3,15);pixel(x+3,y+9,15);pixel(x+9,y+9,15);fill_rect(x+3,y+3,7,1,15);fill_rect(x+3,y+9,7,1,15);}
+    }
+}
+fn render_active_window(){
+    cursor_restore();
+    let(active,x,y,maximized)=unsafe{(ACTIVE_WINDOW,WINDOW_X,WINDOW_Y,WINDOW_MAXIMIZED)};
+    if active==0{return;}
+    let(w,h)=if maximized{(312usize,157usize)}else{(280,142)};
+    rounded_panel(x,y,w,h,1,4);
+    rounded_panel(x+1,y+1,w-2,22,3,4);
+    draw_text_at(x+12,y+7,match active{1=>"File Explorer",2=>"Terminal",_=>"Settings"},11);
+    window_control(x+w-20,y+5,0);
+    window_control(x+w-38,y+5,2);
+    window_control(x+w-56,y+5,1);
+    fill_rect(x+8,y+24,w-16,1,4);
+    match active{
+        1=>{
+            draw_text_at(x+16,y+36,"HOME",11);
+            let labels=["PROGRAMS","DESKTOP","DOWNLOADS"];
+            for i in 0..3{
+                let yy=y+54+i*22;let selected=unsafe{SELECTED_FILE==i as u8};
+                rounded_panel(x+12,yy,w-24,19,if selected{4}else{1},if selected{14}else{4});
+                draw_text_at(x+22,yy+5,labels[i],if selected{15}else{7});
+            }
+            draw_text_at(x+16,y+h-17,"RAM FILESYSTEM",7);
+        },
+        2=>{
+            draw_text_at(x+16,y+36,"RUST-OS KERNEL SHELL",11);
+            draw_text_at(x+16,y+49,"Type help to see available commands.",7);
+            unsafe{TERM_X=x+16;TERM_Y=y+72;VGA_ROW=0;VGA_COLUMN=0;}
+            fill_rect(x+12,y+68,w-24,h-80,0);
+            console_write("RUST-OS> ");
+        },
+        _=>{
+            draw_text_at(x+16,y+36,"DISPLAY SETTINGS",11);
+            draw_text_at(x+16,y+58,"Themes",7);
+            for i in 0..3{
+                let px=x+16+i*78;
+                rounded_panel(px,y+78,68,24,if unsafe{SELECTED_FILE==i as u8}{4}else{2},if unsafe{SELECTED_FILE==i as u8}{14}else{4});
+                draw_text_at(px+8,y+86,["DARK","BLUE","LIGHT"][i],7);
+            }
+        }
+    }
+}
 fn desktop_initialize() {
     cursor_restore();
-    unsafe { ACTIVE_WINDOW = 0; }
+    unsafe { ACTIVE_WINDOW = 0; WINDOW_DRAGGING=false; WINDOW_MAXIMIZED=false; }
     fill_rect(0, 0, SCREEN_W, SCREEN_H, 1);
     fill_rect(0, 0, SCREEN_W, 184, 2);
     fill_rect(0, 92, SCREEN_W, 92, 1);
@@ -436,54 +497,60 @@ fn cursor_draw(x:usize,y:usize){
     for(dx,dy)in[(0,0),(0,1),(0,2),(0,3),(1,1),(1,2),(2,2)]{pixel(x+dx,y+dy,15);}
 }
 fn mouse_cursor_poll() {
-    let x = MOUSE_X.load(Ordering::Relaxed) as usize;
-    let y = MOUSE_Y.load(Ordering::Relaxed) as usize;
+    let x=MOUSE_X.load(Ordering::Relaxed) as usize;
+    let y=MOUSE_Y.load(Ordering::Relaxed) as usize;
     cursor_restore();
-    if let Some((cx,cy,buttons))=mouse_take_click() {
-        if buttons&1==0{cursor_draw(x,y);return;}
-        let active=unsafe{ACTIVE_WINDOW};
-        if active!=0 {
-            if (280..301).contains(&cx)&&(31..50).contains(&cy) {
-                desktop_initialize();
-                unsafe { VGA_ROW=0; VGA_COLUMN=0; }
-            } else if active==1 && (80..145).contains(&cy) {
-                let row=((cy-80)/20).min(2) as u8;
-                unsafe { SELECTED_FILE=row; }
-                let labels=["PROGRAMS","DESKTOP","DOWNLOADS"];
-                for i in 0..3 {
-                    let yy=80+i*20;
-                    rounded_panel(34,yy,190,17,if i==row as usize{4}else{1},if i==row as usize{14}else{4});
-                    vga_write(labels[i],yy/8,5,if i==row as usize{15}else{7});
+    if let Some((cx,cy,buttons))=mouse_take_click(){
+        if buttons&1!=0{
+            let active=unsafe{ACTIVE_WINDOW};
+            if active!=0{
+                let(wx,wy,maximized)=unsafe{(WINDOW_X,WINDOW_Y,WINDOW_MAXIMIZED)};
+                let(w,_h)=if maximized{(312usize,157usize)}else{(280,142)};
+                if (wx+w-21..wx+w-7).contains(&cx)&&(wy+4..wy+20).contains(&cy){
+                    desktop_initialize();
+                    unsafe{VGA_ROW=0;VGA_COLUMN=0;}
+                }else if (wx+w-39..wx+w-25).contains(&cx)&&(wy+4..wy+20).contains(&cy){
+                    unsafe{WINDOW_MAXIMIZED=!maximized;WINDOW_X=if maximized{20}else{4};WINDOW_Y=if maximized{30}else{20};}
+                    render_active_window();
+                }else if (wx+w-57..wx+w-43).contains(&cx)&&(wy+4..wy+20).contains(&cy){
+                    desktop_initialize();
+                }else if (wx..wx+w).contains(&cx)&&(wy..wy+25).contains(&cy)&&!maximized{
+                    unsafe{WINDOW_DRAGGING=true;DRAG_OFFSET_X=cx-wx;DRAG_OFFSET_Y=cy-wy;}
+                }else if active==1&&(wy+50..wy+125).contains(&cy){
+                    let row=((cy-(wy+54))/22).min(2) as u8;
+                    unsafe{SELECTED_FILE=row;}
+                    render_active_window();
+                }else if active==3&&(wy+74..wy+108).contains(&cy){
+                    let selected=((cx-wx-16)/78).min(2) as u8;
+                    unsafe{SELECTED_FILE=selected;}
+                    render_active_window();
                 }
-            } else if active==3 && (184..232).contains(&cx) {
-                vga_write("DISPLAY SETTINGS",16,5,11);
+            }else{
+                let selected=if(22..70).contains(&cx)&&(34..86).contains(&cy){Some(0u8)}
+                    else if(91..139).contains(&cx)&&(34..86).contains(&cy){Some(1u8)}
+                    else if(184..232).contains(&cx)&&(34..86).contains(&cy){Some(2u8)}else{None};
+                if let Some(app)=selected{
+                    unsafe{ACTIVE_WINDOW=app+1;WINDOW_X=20;WINDOW_Y=30;WINDOW_MAXIMIZED=false;VGA_ROW=0;VGA_COLUMN=0;}
+                    render_active_window();
+                    serial_write("Desktop single-click opened a window.\n");
+                }
             }
-            cursor_draw(x,y);
-            return;
         }
-        let selected=if (22..70).contains(&cx)&&(34..86).contains(&cy){Some(0u8)}
-            else if (91..139).contains(&cx)&&(34..86).contains(&cy){Some(1u8)}
-            else if (184..232).contains(&cx)&&(34..86).contains(&cy){Some(2u8)}else{None};
-        if let Some(app_id)=selected {
-            unsafe { ACTIVE_WINDOW=app_id+1; VGA_ROW=0; VGA_COLUMN=0; }
-            rounded_panel(20,30,280,142,1,4);
-            rounded_panel(20,30,280,21,3,4);
-            let title=match app_id{0=>"File Explorer",1=>"Terminal",_=>"Settings"};
-            vga_write(title,4,4,11);
-            window_close_button(283,34);
-            match app_id {
-                0=>{vga_write("HOME",8,5,11);vga_write("PROGRAMS",10,5,7);vga_write("DESKTOP",12,5,7);vga_write("DOWNLOADS",14,5,7);}
-                1=>{vga_write("RUST-OS SHELL",9,5,11);vga_write("Keyboard shell is available.",12,5,7);console_write("RUST-OS> ");}
-                _=>{vga_write("DISPLAY",8,5,11);vga_write("THEMES AND DESKTOP",10,5,7);vga_write("CLICK TO SELECT",14,5,7);}
-            }
-            serial_write("Desktop single-click opened: ");serial_write(title);serial_write("\n");
+    }
+    if unsafe{WINDOW_DRAGGING}{
+        if MOUSE_BUTTONS.load(Ordering::Relaxed)&1==0{unsafe{WINDOW_DRAGGING=false;}}
+        else{
+            let(dx,dy,wx,wy)=unsafe{(DRAG_OFFSET_X,DRAG_OFFSET_Y,WINDOW_X,WINDOW_Y)};
+            let nx=x.saturating_sub(dx).min(40);
+            let ny=y.saturating_sub(dy).min(38);
+            if nx!=wx||ny!=wy{unsafe{WINDOW_X=nx;WINDOW_Y=ny;}render_active_window();}
         }
     }
     cursor_draw(x,y);
 }
 fn vga_clear() {
     if unsafe { ACTIVE_WINDOW == 2 } {
-        fill_rect(16, 126, 288, 48, 0);
+        let(x,y) = unsafe{(TERM_X,TERM_Y)}; fill_rect(x, y, 288, 48, 0);
         unsafe { VGA_ROW = 0; VGA_COLUMN = 0; }
     } else {
         desktop_initialize();
@@ -506,13 +573,13 @@ fn console_put(byte: u8) {
             8 => {
                 if VGA_COLUMN > 0 {
                     VGA_COLUMN -= 1;
-                    fill_rect(16 + VGA_COLUMN * 8, 126 + VGA_ROW * 8, 8, 8, 0);
+                    fill_rect(unsafe{TERM_X} + VGA_COLUMN * 8, unsafe{TERM_Y} + VGA_ROW * 8, 8, 8, 0);
                 }
             }
             32..=126 => {
                 if VGA_COLUMN >= 36 { VGA_COLUMN = 0; VGA_ROW += 1; }
                 if VGA_ROW >= 6 {
-                    fill_rect(16, 126, 288, 48, 0);
+                    fill_rect(unsafe{TERM_X}, unsafe{TERM_Y}, 288, 48, 0);
                     VGA_ROW = 0;
                 }
                 glyph(byte, 16 + VGA_COLUMN * 8, 126 + VGA_ROW * 8, 7);
