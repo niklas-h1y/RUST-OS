@@ -77,6 +77,13 @@ jobs:
           path: target/i686-unknown-linux-gnu/release/rust-os-kernel32
           if-no-files-found: error
           retention-days: 14
+      - name: Upload 32-bit BIOS and UEFI ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-os-i686-iso
+          path: dist/rust-os-i686.iso
+          if-no-files-found: error
+          retention-days: 14
       - name: Test 32-bit BIOS boot, timer and keyboard shell in QEMU
         shell: bash
         run: |
@@ -153,13 +160,6 @@ jobs:
           cp "$EFI_BIN" dist/artifacts32/BOOTIA32.EFI
           printf '%s\\n' "RUST-OS i686 build" "Commit: $GITHUB_SHA" "Boot: BIOS floppy-emulation image + IA32 UEFI application" "BIOS kernel: flat i686 image loaded at 1 MiB and entered in protected mode" > dist/artifacts32/BUILD-INFO.txt
           (cd dist/artifacts32 && sha256sum rust-os-i686.iso kernel-i686.elf kernel-i686.bin BOOTIA32.EFI BUILD-INFO.txt > SHA256SUMS)
-      - name: Upload 32-bit BIOS and UEFI ISO
-        uses: actions/upload-artifact@v4
-        with:
-          name: rust-os-i686-iso
-          path: dist/rust-os-i686.iso
-          if-no-files-found: error
-          retention-days: 14
       - name: Upload complete 32-bit build bundle
         uses: actions/upload-artifact@v4
         with:
