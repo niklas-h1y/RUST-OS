@@ -1,27 +1,22 @@
 ; RUST-OS BIOS stage 2: read the kernel ELF, enter x86_64 long mode,
-; map the first GiB with 2 MiB identity pages, load PT_LOAD segments and jump.
+; map the first GiB, collect E820 memory information and jump to Rust.
 BITS 16
 ORG 0x8000
-
 %ifndef KERNEL_SECTORS
   %error "KERNEL_SECTORS must be provided by the build"
 %endif
 %if KERNEL_SECTORS < 1 || KERNEL_SECTORS > 1024
   %error "Kernel must fit in the reserved 512 KiB staging buffer"
 %endif
-
 stage2_entry:
     cli
     jmp 0x0000:real_mode_start
-
 real_mode_start:
     xor ax, ax
     mov ds, ax
     mov ss, ax
     mov sp, 0x7C00
     mov [boot_drive], dl
-
-    ; Kernel begins at LBA 32 (CHS 0/1/15) in the emulated 1.44 MiB floppy.
     mov ax, 0x1000
     mov es, ax
     xor bx, bx
@@ -42,7 +37,6 @@ real_mode_start:
     pop si
     pop bx
     jc disk_error
-
     add bx, 512
     jnc .no_segment_wrap
     mov ax, es
@@ -66,11 +60,37 @@ real_mode_start:
     dec si
     jnz .read_kernel
 
-    ; Enable A20 through the fast gate.
+    ; BIOS E820 collection is the only new real-mode assembly responsibility.
+    xor ax, ax
+    mov es, ax
+    mov word [e820_count], 0
+.e820_next:
+    mov ax, [e820_count]
+    cmp ax, 64
+    jae .e820_done
+    mov di, ax
+    shl di, 4
+    mov ax, [e820_count]
+    shl ax, 3
+    add di, ax
+    add di, 0x5100
+    mov dword [es:di + 20], 1
+    mov eax, 0xE820
+    mov edx, 0x534D4150
+    mov ecx, 24
+    int 0x15
+    jc .e820_done
+    cmp eax, 0x534D4150
+    jne .e820_done
+    cmp ecx, 20
+    jb .e820_done
+    inc word [e820_count]
+    test ebx, ebx
+    jnz .e820_next
+.e820_done:
     in al, 0x92
     or al, 2
     out 0x92, al
-
     lgdt [gdt_descriptor]
     mov eax, cr0
     or eax, 1
@@ -101,17 +121,25 @@ protected_mode:
     mov gs, ax
     mov ss, ax
     mov esp, 0x9F000
+    ; Fixed 40-byte BootInfo ABI; the map itself was filled by BIOS.
+    mov dword [0x5000], 0x54535552
+    mov dword [0x5004], 0x4942534F
+    mov dword [0x5008], 1
+    mov dword [0x500C], 40
+    mov dword [0x5010], 0x5100
+    mov dword [0x5014], 0
+    movzx eax, word [e820_count]
+    mov dword [0x5018], eax
+    mov dword [0x501C], 24
+    mov al, [boot_drive]
+    mov byte [0x5020], al
 
-    ; Clear PML4, PDPT and page directory at 0x90000..0x92fff.
     mov edi, 0x90000
     xor eax, eax
     mov ecx, 3072
     rep stosd
-
     mov dword [0x90000], 0x91003
     mov dword [0x91000], 0x92003
-
-    ; One PD maps physical 0..1 GiB with present, writable 2 MiB pages.
     mov edi, 0x92000
     mov eax, 0x83
     mov ecx, 512
@@ -121,8 +149,6 @@ protected_mode:
     add eax, 0x200000
     add edi, 8
     loop .map_page
-
-    ; Enable PAE, long mode and paging.
     mov eax, cr4
     or eax, 1 << 5
     mov cr4, eax
@@ -148,8 +174,6 @@ long_mode_start:
     mov gs, ax
     mov rsp, 0x9F000
     cld
-
-    ; Validate the minimum ELF identity before using its program headers.
     mov rbx, 0x10000
     cmp dword [rbx], 0x464C457F
     jne elf_error
@@ -159,42 +183,39 @@ long_mode_start:
     jne elf_error
     cmp word [rbx + 18], 62
     jne elf_error
-
-    mov r12, [rbx + 24]       ; ELF entry point
-    mov rdx, [rbx + 32]       ; program header table offset
+    mov r12, [rbx + 24]
+    mov rdx, [rbx + 32]
     movzx r11, word [rbx + 56]
     movzx r8, word [rbx + 54]
     add rdx, rbx
 .load_segment:
     test r11, r11
     jz .transfer
-    cmp dword [rdx], 1        ; PT_LOAD
+    cmp dword [rdx], 1
     jne .next_header
-
     mov rsi, [rdx + 8]
-    add rsi, rbx              ; source = image + p_offset
-    mov rdi, [rdx + 24]       ; destination = p_paddr
-    mov r9, [rdx + 32]        ; p_filesz
-    mov r10, [rdx + 40]       ; p_memsz
+    add rsi, rbx
+    mov rdi, [rdx + 24]
+    mov r9, [rdx + 32]
+    mov r10, [rdx + 40]
     cmp r10, r9
     jb elf_error
     cmp rdi, 0x100000
     jb elf_error
     mov rcx, r9
-    rep movsb                 ; copy initialized segment bytes
+    rep movsb
     sub r10, r9
     xor eax, eax
     mov rcx, r10
-    rep stosb                 ; zero .bss tail
-
+    rep stosb
 .next_header:
     add rdx, r8
     dec r11
     jmp .load_segment
-
 .transfer:
     mov rsp, 0x9F000
     xor rbp, rbp
+    mov edi, 0x5000
     jmp r12
 
 elf_error:
@@ -217,21 +238,19 @@ BITS 16
 align 8
 gdt_start:
     dq 0x0000000000000000
-    dq 0x00CF9A000000FFFF       ; 32-bit code
-    dq 0x00CF92000000FFFF       ; data
-    dq 0x00AF9A000000FFFF       ; 64-bit code
-    dq 0x00CF92000000FFFF       ; flat data
+    dq 0x00CF9A000000FFFF
+    dq 0x00CF92000000FFFF
+    dq 0x00AF9A000000FFFF
+    dq 0x00CF92000000FFFF
 gdt_end:
 gdt_descriptor:
     dw gdt_end - gdt_start - 1
     dd gdt_start
-
 boot_drive db 0
 chs_cylinder db 0
 chs_head db 0
 chs_sector db 0
+e820_count dw 0
 disk_error_message db 13,10,"RUST-OS: kernel disk read failed.",13,10,0
 elf_error_text db "RUST-OS: invalid kernel ELF / load error",0
-
-; The boot sector reserves exactly 30 sectors for this stage.
 times (30 * 512) - ($ - $$) db 0
