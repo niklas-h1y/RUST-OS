@@ -40,14 +40,14 @@ pub enum ElfError {
     ImageTooLarge,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LoadSegment {
     pub file: Range<usize>,
     pub memory: Range<u64>,
     pub flags: u32,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ValidatedElf {
     pub entry: u64,
     pub segments: [Option<LoadSegment>; MAX_PROGRAM_HEADERS],
@@ -93,7 +93,7 @@ pub fn validate_elf64(image: &[u8]) -> Result<ValidatedElf, ElfError> {
     let table_end = phoff.checked_add(table_size).ok_or(ElfError::SegmentOutOfBounds)?;
     if phoff < ELF_HEADER_SIZE || table_end > image.len() { return Err(ElfError::SegmentOutOfBounds); }
 
-    let mut segments = [None; MAX_PROGRAM_HEADERS];
+    let mut segments: [Option<LoadSegment>; MAX_PROGRAM_HEADERS] = core::array::from_fn(|_| None);
     let mut count = 0usize;
     let mut entry_is_executable = false;
 
