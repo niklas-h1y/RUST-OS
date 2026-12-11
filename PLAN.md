@@ -67,7 +67,7 @@ runtime tests pass.
 - [x] Add contiguous multi-page physical allocations and heap requests larger than one page (x86_64).
 - [ ] Validate equivalent multi-page allocation and free behavior on i686.
 - [x] Track allocator-owned pages and reject invalid/repeated frees (x86_64).
-- [ ] Add interrupt-safe synchronization for allocator use from interrupt context.
+- [x] Add x86_64 local-IRQ-safe spin-lock synchronization for the physical-page and heap allocators; i686 currently has no global heap allocator.
 - [ ] Add general kernel virtual-memory mappings and page-table ownership.
 - [ ] Add allocator stress tests for alignment, exhaustion, reuse and invalid frees on each architecture.
 
@@ -75,7 +75,7 @@ runtime tests pass.
 - [x] Validate automated QEMU keyboard-scancode injection for both x86_64 and i686.
 - [x] Add Caps Lock translation and safely discard unsupported E0 extended-key sequences.
 - [ ] Add selectable keyboard layouts and broader extended-key support.
-- [ ] Add full exception register dumps, structured log levels and a richer panic screen.
+- [x] Emit saved CPU registers on fatal exceptions in x86_64 and i686; include CR2 for x86_64 page faults.\n- [ ] Add structured log levels and a richer panic screen.
 
 ### Hardware and persistence
 - [x] Enumerate PCI buses and multifunction devices in both kernels; expose i686 inventory in the shell.
