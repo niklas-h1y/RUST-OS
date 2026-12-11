@@ -60,14 +60,23 @@ jobs:
           path: target/i686-unknown-linux-gnu/release/rust-os-kernel32
           if-no-files-found: error
           retention-days: 14
+      - name: Upload IA32 UEFI bootloader
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-os-ia32-uefi-bootloader
+          path: target/i686-unknown-uefi/release/BOOTIA32.efi
+          if-no-files-found: error
+          retention-days: 14
       - name: Assemble downloadable 32-bit build bundle
         run: |
           set -euo pipefail
           mkdir -p dist/artifacts32
           cp dist/rust-os-i686.iso dist/artifacts32/
           cp target/i686-unknown-linux-gnu/release/rust-os-kernel32 dist/artifacts32/kernel-i686.elf
+          EFI_BIN="$(find target/i686-unknown-uefi/release -maxdepth 1 -type f -iname 'BOOTIA32.efi' -print -quit)"
+          test -n "$EFI_BIN"
           cp "$EFI_BIN" dist/artifacts32/BOOTIA32.EFI
-          printf '%s\\n' "RUST-OS i686 build" "Commit: $GITHUB_SHA" "Boot: BIOS and IA32 UEFI ISO" "Kernel: ELF32 target build" "Note: BIOS stage currently displays the boot status screen; kernel handoff is not yet implemented." > dist/artifacts32/BUILD-INFO.txt
+          printf '%s\n' "RUST-OS i686 build" "Commit: $GITHUB_SHA" "Boot: BIOS and IA32 UEFI ISO" "Kernel: ELF32 target build" "Note: BIOS stage currently displays the boot status screen; kernel handoff is not yet implemented." > dist/artifacts32/BUILD-INFO.txt
           (cd dist/artifacts32 && sha256sum rust-os-i686.iso kernel-i686.elf BOOTIA32.EFI BUILD-INFO.txt > SHA256SUMS)
       - name: Upload 32-bit BIOS and UEFI ISO
         uses: actions/upload-artifact@v4
