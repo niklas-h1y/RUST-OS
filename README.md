@@ -1,38 +1,39 @@
 # RUST-OS
 
-An original operating system written in Rust, designed to boot independently on x86_64 hardware and virtual machines.
+An original operating-system project written in Rust. The project is being built
+from the hardware boundary upward; it does not copy source code from another
+operating system.
 
-## Project rules
+## Architecture tracks
 
-- System implementation is written in Rust. Kernel and system components use `no_std` where appropriate.
-- No copying or vendoring source code from other operating systems.
-- All project-specific implementation is developed for RUST-OS.
-- Changes are committed directly to `main`.
+- **64-bit:** x86_64 freestanding Rust kernel plus a custom Rust UEFI application.
+- **32-bit:** independent i686 freestanding Rust kernel plus an IA32 Rust UEFI
+  application. Its CI workflow is separate from the 64-bit build.
 
-## What "100% Rust" means
+Firmware, CPU microcode, and host-side build tools are external platform
+infrastructure. OS and boot-stage source in this repository is Rust. YAML is
+used only to automate builds and artifact packaging.
 
-RUST-OS aims to implement its boot path, kernel, memory management, interrupt handling, drivers, storage, filesystem, process model, shell, and user interface in Rust. The CPU, platform firmware (BIOS/UEFI), and hardware remain external dependencies. Build and image-generation tools may invoke standard host utilities where unavoidable; those tools are not part of the installed operating system.
+## Build pipelines
 
-## Architecture roadmap
+- 64-bit: `.github/workflows/build.yml`
+- 32-bit: `.github/workflows/build-32bit.yml`
 
-1. **Boot foundation** — establish a reproducible x86_64 boot path and a minimal Rust kernel.
-2. **Kernel foundation** — serial/debug output, panic handling, CPU setup, and memory map inspection.
-3. **Hardware foundations** — physical and virtual memory management, interrupts, timers, and basic device drivers.
-4. **Core services** — allocator, storage abstractions, an original filesystem, and a scheduler.
-5. **User environment** — system calls, processes, terminal, shell, and eventually a graphical interface.
-6. **Distribution** — reproducible bootable ISO images and virtual-machine testing.
+Both workflows are manually runnable from GitHub Actions and publish kernel,
+UEFI loader, and ISO artifacts when their builds pass.
 
-## Current status
+## Current implementation status
 
-This repository is at project initialization. No bootable image or functioning kernel is claimed yet. Each milestone will be implemented and tested before being marked complete.
+- Rust workspace with separate x86_64 and i686 kernel crates.
+- x86_64 and IA32 UEFI loader builds with an original RUST-OS-branded boot
+  screen.
+- Separate build pipelines that package UEFI-bootable ISO images.
+- Minimal serial diagnostics and safe halt loops in both kernel foundations.
 
-## Development principles
+**Important:** the current UEFI loaders display the boot screen but do not yet
+load or transfer control to the kernels. The ISOs are useful for validating
+the Rust UEFI boot applications, not yet for running the OS kernel. The next
+major milestone is kernel image loading, memory-map handoff, and a real boot
+test under QEMU.
 
-- Prefer small, reviewable milestones over pretending a large feature already works.
-- Keep unsafe Rust isolated, documented, and justified.
-- Do not claim hardware support without testing it.
-- Keep the source original; dependencies may be used as libraries, but code from other operating systems must not be copied.
-
-## Initial target
-
-The first target is x86_64 in QEMU, followed by a bootable ISO suitable for other virtual machines and compatible hardware.
+See [the roadmap](docs/ROADMAP.md) and [bootloader design](docs/BOOTLOADER.md).
