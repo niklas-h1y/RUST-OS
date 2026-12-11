@@ -175,6 +175,54 @@ pub fn initialize() {
 
 pub fn ticks()->u64 { TICKS.load(Ordering::Relaxed) }
 
+fn write_exception_register(name: &str, value: u64) {
+    crate::serial::write_str("  ");
+    crate::serial::write_str(name);
+    crate::serial::write_str("=0x");
+    crate::serial::write_hex_u64(value);
+    crate::serial::write_str("\\n");
+}
+
+/// The assembly stub pushes registers in this order; the stack therefore
+/// presents them in reverse order at the start of InterruptFrame._regs.
+fn log_exception(frame: &InterruptFrame) {
+    crate::serial::write_str("\\n[FATAL] CPU exception vector ");
+    crate::serial::write_u32(frame.vector as u32);
+    crate::serial::write_str(" error=0x");
+    crate::serial::write_hex_u64(frame.error);
+    crate::serial::write_str("\\n");
+    crate::serial::write_str("  RIP=0x");
+    crate::serial::write_hex_u64(frame.rip);
+    crate::serial::write_str(" CS=0x");
+    crate::serial::write_hex_u64(frame.cs);
+    crate::serial::write_str(" RFLAGS=0x");
+    crate::serial::write_hex_u64(frame.rflags);
+    crate::serial::write_str("\\n");
+
+    let r = &frame._regs;
+    write_exception_register("R15", r[0]);
+    write_exception_register("R14", r[1]);
+    write_exception_register("R13", r[2]);
+    write_exception_register("R12", r[3]);
+    write_exception_register("R11", r[4]);
+    write_exception_register("R10", r[5]);
+    write_exception_register("R9", r[6]);
+    write_exception_register("R8", r[7]);
+    write_exception_register("RDI", r[8]);
+    write_exception_register("RSI", r[9]);
+    write_exception_register("RBP", r[10]);
+    write_exception_register("RDX", r[11]);
+    write_exception_register("RCX", r[12]);
+    write_exception_register("RBX", r[13]);
+    write_exception_register("RAX", r[14]);
+
+    if frame.vector == 14 {
+        let cr2: u64;
+        unsafe { core::arch::asm!("mov {}, cr2", out(reg) cr2, options(nomem,nostack,preserves_flags)); }
+        write_exception_register("CR2", cr2);
+    }
+}
+
 #[no_mangle]
 pub extern "C" fn rust_interrupt_dispatch(frame:*const InterruptFrame) {
     // SAFETY: common ISR stub passes a pointer to its saved register frame.
@@ -183,12 +231,8 @@ pub extern "C" fn rust_interrupt_dispatch(frame:*const InterruptFrame) {
         32 => { TICKS.fetch_add(1,Ordering::Relaxed); unsafe{outb(PIC1_CMD,0x20);} }
         33 => { let code=unsafe{inb(0x60)}; crate::keyboard::handle_scancode(code); unsafe{outb(PIC1_CMD,0x20);} }
         _ => {
-            let rip=unsafe{(*frame).rip};
-            crate::serial::write_str("\nFATAL: CPU exception vector ");
-            crate::serial::write_u32(vector as u32);
-            crate::serial::write_str(" RIP=0x");
-            crate::serial::write_hex_u64(rip);
-            crate::serial::write_str("\n");
+            let exception_frame = unsafe { &*frame };
+            log_exception(exception_frame);
             unsafe{core::arch::asm!("cli",options(nomem,nostack));}
             loop{unsafe{core::arch::asm!("hlt",options(nomem,nostack));}}
         }
