@@ -221,11 +221,15 @@ impl core::fmt::Write for SerialWriter {
 
 #[panic_handler]
 fn panic(info:&PanicInfo<'_>)->! {
+    serial::log_error("RUST-OS kernel panic");
     serial::write_str("\n*** RUST-OS KERNEL PANIC ***\n");
     let _=core::fmt::write(&mut SerialWriter,format_args!("Panic: {}\n",info.message()));
     console::set_color(0x4f);
     console::write_line("");
-    console::write_line("*** KERNEL PANIC ***");
+    console::clear();
+    console::set_color(0x4f);
+    console::write_line("*** RUST-OS KERNEL PANIC ***");
+    console::write_line("System halted. Details are available on serial COM1.");
     if let Some(location)=info.location() {
         serial::write_str("Source: ");
         serial::write_str(location.file());
