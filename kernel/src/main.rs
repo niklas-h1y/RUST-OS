@@ -5,6 +5,7 @@
 //! RUST-OS x86_64 kernel and first interactive shell.
 
 mod console;
+mod desktop;
 mod keyboard;
 mod interrupts;
 mod heap;
@@ -28,17 +29,8 @@ const LINE_CAPACITY: usize = 64;
 
 fn banner() {
     console::initialize();
-    console::set_color(0x0b);
-    console::write_line("  ____  _   _ ____ _____       ___  ____");
-    console::write_line(" |  _ \\| | | / ___|_   _|     / _ \\ / ___|");
-    console::write_line(" | |_) | | | \\___ \\| |_____ | | | \\___ \\");
-    console::write_line(" |  _ <| |_| |___) || |_____| | |_| |___) |");
-    console::write_line(" |_| \\_\\__,_|____/ |_|      \\___/|____/");
-    console::set_color(0x0f);
-    console::write_line("");
-    console::write_line("RUST-OS kernel is alive.");
-    console::write_line("Rust-managed BIOS E820 memory map and physical page allocator.");
-    console::write_line("Type 'help' to see available commands.");
+    console::write_line("RUST-OS graphical desktop is running.");
+    console::write_line("Kernel console ready. Type 'help'.");
     console::write_line("");
 }
 
@@ -78,7 +70,7 @@ fn execute(line:&[u8]) {
         "info"=>{
             console::write_line("Architecture: x86_64");
             console::write_line("Execution: freestanding, no_std, ring 0");
-            console::write_line("Console: VGA text mode (80x25)");
+            console::write_line("Console: VGA graphics mode 13h (320x200, 8-bit)");
             console::write_line("Input: IRQ1 PS/2 set-1 keyboard queue");
             console::write_line("Boot info: versioned BIOS E820 handoff");
             console::write_line("Memory: Rust physical page bitmap allocator");
