@@ -46,8 +46,11 @@ fn current_root() -> *mut u64 {
 fn table_pointer(entry: u64) -> *mut u64 { (entry & ADDRESS_MASK) as *mut u64 }
 
 unsafe fn allocate_table() -> Option<u64> {
+    crate::serial::write_str("VM table: request physical page\n");
     let page = memory::allocate_page()?;
+    crate::serial::write_str("VM table: physical page acquired\n");
     unsafe { core::ptr::write_bytes(page as *mut u8, 0, PAGE_SIZE as usize); }
+    crate::serial::write_str("VM table: page cleared\n");
     Some(page)
 }
 
