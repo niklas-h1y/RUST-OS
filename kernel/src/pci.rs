@@ -26,6 +26,7 @@ pub fn discover()->u32 {
             let class=config(bus,device,function,0x08);
             if (class>>24) as u8==0x01 {
                 storage+=1;
+                serial::log_info("PCI storage controller detected");
                 serial::write_str("PCI storage controller class/subclass/prog-if=0x");
                 serial::write_hex_u64(((class>>8)&0x00ff_ffff) as u64);
                 serial::write_str(" at "); serial::write_u32(bus as u32); serial::write_byte(b':');
