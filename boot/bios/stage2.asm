@@ -188,6 +188,7 @@ protected_mode:
     mov dword [0x5038], 0
     mov dword [0x503C], 0
     mov dword [0x5040], 0
+    mov dword [0x5044], 0
     cmp byte [video_mode], 1
     jne .bootinfo_ready
     mov eax, [0x6028]
