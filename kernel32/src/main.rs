@@ -373,7 +373,11 @@ fn shell() -> ! {
                         while k > 0 { k -= 1; console_put(d[k]); }
                         console_write("\n");
                     } else if &line[..len] == b"clear" { vga_clear(); unsafe { VGA_ROW = 1; VGA_COLUMN = 2; } }
-                    else if &line[..len] == b"fault" {\n                        console_write("TEST: triggering page fault at 0x30000000\\n");\n                        // SAFETY: this command intentionally writes to an unmapped address to validate #PF diagnostics.\n                        unsafe { core::ptr::write_volatile(0x3000_0000usize as *mut u32, 0xDEAD_BEEF); }\n                    } else if len != 0 { console_write("Unknown command. Type help.\\n"); }
+                    else if &line[..len] == b"fault" {
+                        console_write("TEST: triggering page fault at 0x30000000\n");
+                        // SAFETY: this command intentionally writes to an unmapped address to validate #PF diagnostics.
+                        unsafe { core::ptr::write_volatile(0x3000_0000usize as *mut u32, 0xDEAD_BEEF); }
+                    } else if len != 0 { console_write("Unknown command. Type help.\n"); }
                     len = 0; console_write("RUST-OS> ");
                 }
                 8 => { if len > 0 { len -= 1; console_write("\x08 \x08"); } }
