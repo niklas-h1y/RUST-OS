@@ -1,27 +1,32 @@
 # RUST-OS development plan
 
-**Current execution strategy: architecture-first, dependency-driven development.**
-Phase 1 is complete. Phase 2 hardening continues in parallel with the Phase 3
-process/syscall foundations. We will not block the larger user-mode architecture
-on every peripheral feature: storage and filesystem work can proceed alongside
-process isolation, and persistent app loading will integrate once those layers
-are ready. Phase 4 remains design-only until the kernel, process model, storage
-and filesystem foundations are stable.
+**Current execution strategy: get a real graphical screen running early, then grow it into the full desktop.**
+The first visible desktop is now an early x86_64 milestone, not something held
+back until every kernel subsystem is finished. We will build a framebuffer-based
+kernel desktop prototype with a wallpaper/background, taskbar, 75 × 75 icons,
+and keyboard-driven launcher while process, storage and filesystem work
+continues in parallel. This first milestone is a real bootable graphical shell,
+not a mockup; windows and full native apps follow as the underlying services
+become available. The i686 port follows after the x86_64 path is validated.
 
 ## Reordered implementation sequence
 
-1. **Build the big system boundary first (Phase 3 foundation):** specify the
-   process model, syscall ABI, privilege transitions, address-space isolation,
-   scheduler and executable loader. Start with a built-in test executable so
-   process work does not wait for a disk driver.
-2. **Fill in supporting kernel services (remaining Phase 2):** finish safe
-   keyboard handling and diagnostics, identify supported storage hardware,
-   implement a block layer, then a filesystem and validated persistent config.
-   Keep both architecture tracks bootable and tested.
-3. **Connect the layers:** load native programs from the filesystem, add process
-   lifecycle and permissions, then implement package installation/update/removal.
-4. **Build the desktop (Phase 4):** only after user processes and persistent
-   storage are dependable, add framebuffer/windowing and the native apps.
+1. **Visible desktop slice (start now, x86_64 first):** establish a graphics
+   mode and framebuffer handoff, draw a polished desktop background, taskbar,
+   status area and 75 × 75 desktop icons, then add keyboard navigation and a
+   simple launcher. This runs in the kernel initially, so it does not wait for
+   ring-3 processes or a filesystem.
+2. **Make the desktop interactive:** add pointer input, focus, basic windows and
+   a small native in-kernel demo/settings panel. Keep the existing text shell
+   available for diagnostics and recovery.
+3. **Build the big system boundary in parallel:** finish the syscall ABI,
+   privilege transitions, address-space isolation, scheduler and executable
+   loader, starting with a built-in test program.
+4. **Fill in supporting services:** continue keyboard/diagnostic hardening,
+   storage, block I/O, filesystem and persistent configuration; then connect
+   native apps and package management to those services.
+5. **Expand and port:** add Explorer, Terminal, Settings and other native apps;
+   port the validated graphical path to i686 after x86_64 is stable.
 
 This is a change in work order, not a claim that unfinished Phase 2 tasks are
 complete. Every feature still needs architecture-specific build and runtime
@@ -131,7 +136,7 @@ bootloader-to-kernel handoff is not yet complete.
 - [ ] Add bounded syscalls for exit, write, yield, getpid and sleep.
 - [ ] Add a native app lifecycle, permissions/resource limits and package manager.
 
-## Phase 4 — Graphical desktop and applications — DESIGN RECORDED; IMPLEMENTATION NOT STARTED
+## Phase 4 — Graphical desktop and applications — EARLY DESKTOP NOW PRIORITIZED
 
 **Visual direction:** modern, clean, uncluttered and consistent. Use clear
 typography, restrained colors, thoughtful spacing, smooth but lightweight
@@ -139,14 +144,18 @@ interactions and a coherent icon system. Avoid copying another operating
 system's source, assets or exact interface. The references below describe
 product direction, not code or asset sources.
 
-### Desktop shell
-- [ ] Pass a framebuffer description from BIOS/UEFI boot paths.
-- [ ] Add framebuffer drawing, fonts, mouse input and cursor support.
-- [ ] Build a window manager and compositing desktop shell.
-- [ ] Add a fixed desktop icon grid, with **75 × 75 px default icons**.
-- [ ] Add a clean taskbar, application launcher and system status area.
-- [ ] Allow Settings to change desktop icon size.
-- [ ] Add keyboard navigation, focus handling and accessible UI scaling.
+### First visible desktop milestone — x86_64 first
+- [ ] Add a BIOS boot graphics-mode/framebuffer handoff with validated dimensions, pitch and pixel format.
+- [ ] Add safe Rust framebuffer drawing primitives and a readable built-in bitmap font.
+- [ ] Render a complete desktop screen with original wallpaper/background, taskbar, system status and **75 × 75 px default icons**.
+- [ ] Add keyboard navigation and a working launcher; keep a keyboard route back to diagnostics.
+- [ ] Boot the graphical screen automatically in QEMU and verify framebuffer output in CI.
+
+### Interactive desktop follow-up
+- [ ] Add mouse input and a cursor.
+- [ ] Add focus handling, movable basic windows and lightweight composition.
+- [ ] Add Settings-backed icon sizing and display options.
+- [ ] Port the framebuffer desktop path to i686 after x86_64 validation.
 
 ### First-party applications (native Rust)
 - [ ] **Explorer** — native Rust file manager and desktop file browser. Its
@@ -191,5 +200,5 @@ product direction, not code or asset sources.
   the operating system or undermine the Rust-first design goal.
 - Preserve the working BIOS ISO boot path while implementing features incrementally.
 - Keep the i686 kernel as a separate architecture track.
-- Do not start Phase 4 implementation until the process model, storage and filesystem foundations are stable.
+- The early graphical desktop milestone may run in kernel space before user processes and storage exist; full app execution and persistence must use the later process/filesystem foundations.
 - Check off a task only after the implementation is committed and validated.
