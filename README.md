@@ -6,25 +6,27 @@ operating system.
 
 ## Architecture tracks
 
-- **64-bit:** x86_64 freestanding Rust kernel plus a custom Rust UEFI application.
+- **64-bit:** x86_64 freestanding Rust kernel, custom BIOS bootstrap, and a
+  custom Rust UEFI application.
 - **32-bit:** independent i686 freestanding Rust kernel plus an IA32 Rust UEFI
   application. Its CI workflow is separate from the 64-bit build.
 
 Firmware, CPU microcode, and host-side build tools are external platform
-infrastructure. OS and boot-stage source in this repository is Rust. YAML is
-used only to automate builds and artifact packaging.
+infrastructure. Kernel and boot-stage source is Rust-first; a small amount of
+NASM assembly is used for the real-mode BIOS entry and CPU mode transition,
+which Rust cannot perform directly from firmware's 16-bit environment.
 
 ## Build pipelines
 
-- 64-bit: `.github/workflows/build.yml`
-- 32-bit: `.github/workflows/build-32bit.yml`
+- 64-bit: .github/workflows/build.yml
+- 32-bit: .github/workflows/build-32bit.yml
 
 Both workflows are manually runnable from GitHub Actions. After a successful
 run, open the run's **Artifacts** section and download the complete build bundle:
 
-- `rust-os-x86_64-build` — 64-bit ISO, kernel ELF, UEFI loader, build notes,
-  and SHA-256 checksums.
-- `rust-os-i686-build` — 32-bit ISO, kernel ELF, IA32 UEFI loader, build notes,
+- rust-os-x86_64-build — 64-bit BIOS/UEFI ISO, kernel ELF, UEFI loader,
+  build notes, and SHA-256 checksums.
+- rust-os-i686-build — 32-bit ISO, kernel ELF, IA32 UEFI loader, build notes,
   and SHA-256 checksums.
 
 Individual ISO, kernel, and UEFI-loader artifacts are also published separately.
@@ -33,16 +35,21 @@ files). Failed or still-running builds do not have downloadable artifacts.
 
 ## Current implementation status
 
-- Rust workspace with separate x86_64 and i686 kernel crates.
-- x86_64 and IA32 UEFI loader builds with an original RUST-OS-branded boot
-  screen.
-- Separate build pipelines that package UEFI-bootable ISO images.
-- Minimal serial diagnostics and safe halt loops in both kernel foundations.
+- Freestanding x86_64 and i686 Rust kernel crates.
+- x86_64 kernel with VGA text console, polling PS/2 keyboard, and first
+  interactive shell (help, about, version, clear, info).
+- Custom legacy BIOS two-stage loader for x86_64: disk reads, protected-mode
+  and long-mode transition, identity page tables, ELF segment loading, and
+  kernel entry handoff.
+- CI builds a BIOS/UEFI ISO and boots the BIOS ISO under QEMU, checking the
+  kernel's serial startup message before uploading artifacts.
+- Rust UEFI applications for x86_64 and IA32. They currently show a boot screen;
+  UEFI kernel handoff is not yet implemented.
 
-**Important:** the current UEFI loaders display the boot screen but do not yet
-load or transfer control to the kernels. The ISOs are useful for validating
-the Rust UEFI boot applications, not yet for running the OS kernel. The next
-major milestone is kernel image loading, memory-map handoff, and a real boot
-test under QEMU.
+**For SeaBIOS:** use the latest rust-os-x86_64-iso artifact (or the ISO
+inside rust-os-x86_64-build). It is built automatically by GitHub Actions;
+you do not need to assemble it yourself. The BIOS boot image currently assumes
+a standard PC floppy-emulation El Torito path and a kernel ELF no larger than
+512 KiB. See docs/BOOTLOADER.md for details.
 
-See [the roadmap](docs/ROADMAP.md) and [bootloader design](docs/BOOTLOADER.md).
+See docs/ROADMAP.md for planned kernel and hardware work.
