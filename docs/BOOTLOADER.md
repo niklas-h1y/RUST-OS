@@ -48,3 +48,18 @@ than claiming that the operating system has started.
    current map key immediately before transfer.
 
 No kernel bytes are executed by the current BIOS stage.
+
+## Implemented validation core
+
+The workspace now contains `boot-core`, an allocation-free `no_std` ELF64
+validation library with host-side tests. It checks the ELF identity and
+architecture, header and program-header bounds, load-segment file ranges,
+physical-address limits, alignment, segment overlap, entry-point placement,
+and rejects writable-plus-executable segments. The current policy requires
+identity-mapped load addresses within the first 1 GiB and caps the image at
+64 MiB.
+
+This is a validation primitive, not yet a complete loader. It does not read
+the ISO, copy segments into memory, authenticate a signature, establish page
+tables, or transfer control. The next boot milestone must integrate those
+steps and add signature verification before executing an image.
