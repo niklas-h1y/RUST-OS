@@ -122,7 +122,8 @@ bootloader-to-kernel handoff is not yet complete.
 ## Phase 3 — Native user environment — DESIGN STARTED; IMPLEMENTATION NOT STARTED
 
 - [x] Record the process, privilege, executable-loading and syscall architecture in [docs/PROCESS_ABI.md](docs/PROCESS_ABI.md).
-- [ ] Define and implement the shared syscall number/error ABI on both architectures.
+- [x] Define shared syscall numbers, error values and overflow-safe user-range checks in the no_std `process-abi` crate; link it into both kernels and test it in CI.
+- [ ] Add architecture-specific trap-frame decoding and syscall dispatch on both architectures.
 - [ ] Add ring-3 transitions and TSS-backed trusted kernel stacks on both architectures.
 - [ ] Add isolated per-process address spaces with supervisor-only kernel mappings.
 - [ ] Implement process lifecycle, round-robin scheduling and safe termination.
