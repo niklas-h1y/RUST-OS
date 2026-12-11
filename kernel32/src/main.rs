@@ -473,8 +473,8 @@ unsafe fn init_mouse() {
     if !unsafe { ps2_wait_input_empty() } { return; }
     unsafe { outb(0x60,0xF4); } // Stream packets.
     if unsafe { ps2_wait_output_full() } && unsafe { inb(0x60) }==0xFA {
-        serial_write("PS/2 mouse IRQ12: ready\\n");
-    } else { serial_write("PS/2 mouse: unavailable\\n"); }
+        serial_write("PS/2 mouse IRQ12: ready\n");
+    } else { serial_write("PS/2 mouse: unavailable\n"); }
 }
 
 fn shell() -> ! {
