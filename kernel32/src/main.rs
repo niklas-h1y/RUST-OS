@@ -503,7 +503,7 @@ fn keyboard_scancode(sc: u8) {
         if let Some(byte) = translated { key_enqueue(byte); return; }
     }
     let (a, b, letter) = match sc {
-        0x02 => (49, 33, false), 0x03 => (50, 64, false), 0x04 => (51, 35, false),
+        0x01 => (27, 27, false), 0x02 => (49, 33, false), 0x03 => (50, 64, false), 0x04 => (51, 35, false),
         0x05 => (52, 36, false), 0x06 => (53, 37, false), 0x07 => (54, 94, false),
         0x08 => (55, 38, false), 0x09 => (56, 42, false), 0x0A => (57, 40, false),
         0x0B => (48, 41, false), 0x0E => (8, 8, false), 0x1C => (10, 10, false),
@@ -644,11 +644,12 @@ fn shell() -> ! {
     let mut line = [0u8; 64];
     let mut len = 0usize;
     unsafe { VGA_ROW = 0; VGA_COLUMN = 0; }
-    console_write("PS/2 keyboard IRQ1: ready\nRUST-OS> ");
+    console_write("RUST-OS> ");
     loop {
         mouse_cursor_poll();
         if let Some(b) = key_dequeue() {
             match b {
+                27 => { desktop_initialize(); unsafe { VGA_ROW = 0; VGA_COLUMN = 0; } console_write("RUST-OS> "); }
                 10 => {
                     console_write("\n");
                     if &line[..len] == b"help" { console_write("Commands: help, about, version, ticks, pci, clear, layout, apps, ls, mkdir, touch, write, cat, rm, fault\n"); }
