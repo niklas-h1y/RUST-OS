@@ -17,13 +17,23 @@ static TICKS: AtomicU64 = AtomicU64::new(0);
 struct IdtEntry { low: u16, selector: u16, ist: u8, flags: u8, mid: u16, high: u32, reserved: u32 }
 impl IdtEntry {
     const MISSING: Self = Self { low:0, selector:0, ist:0, flags:0, mid:0, high:0, reserved:0 };
-    fn gate(handler: usize) -> Self {
-        Self { low:handler as u16, selector:0x18, ist:0, flags:0x8e,
+    fn gate(handler: usize, ist: u8) -> Self {
+        Self { low:handler as u16, selector:0x08, ist:ist & 7, flags:0x8e,
             mid:(handler >> 16) as u16, high:(handler >> 32) as u32, reserved:0 }
     }
 }
 #[repr(C, packed)]
 struct Idtr { limit:u16, base:u64 }
+#[repr(C, packed)]
+struct Gdtr { limit:u16, base:u64 }
+#[repr(C, packed)]
+struct TaskStateSegment { reserved0:u32, rsp:[u64;3], reserved1:u64, ist:[u64;7], reserved2:u64, reserved3:u16, iomap_base:u16 }
+#[repr(C, align(16))]
+struct Stack([u8;4096]);
+static mut GDT:[u64;5]=[0;5];
+static mut TSS:TaskStateSegment=TaskStateSegment { reserved0:0, rsp:[0;3], reserved1:0, ist:[0;7], reserved2:0, reserved3:0, iomap_base:104 };
+static mut RING0_STACK:Stack=Stack([0;4096]);
+static mut DOUBLE_FAULT_STACK:Stack=Stack([0;4096]);
 #[repr(C)]
 struct InterruptFrame { _regs:[u64;15], vector:u64, error:u64, rip:u64, cs:u64, rflags:u64 }
 
@@ -44,7 +54,53 @@ unsafe fn outb(port:u16, value:u8) { unsafe { core::arch::asm!("out dx, al", in(
 #[inline]
 unsafe fn inb(port:u16)->u8 { let value:u8; unsafe { core::arch::asm!("in al, dx", in("dx")port, out("al")value, options(nomem,nostack,preserves_flags)); } value }
 
+unsafe fn install_gdt() {
+    // Separate privilege-transition and double-fault stacks are reserved now,
+    // before user mode or task switching is introduced.
+    let ring0_top = core::ptr::addr_of!(RING0_STACK.0) as u64 + 4096;
+    let double_fault_top = core::ptr::addr_of!(DOUBLE_FAULT_STACK.0) as u64 + 4096;
+    let tss = TaskStateSegment {
+        reserved0:0, rsp:[ring0_top,0,0], reserved1:0,
+        ist:[double_fault_top,0,0,0,0,0,0], reserved2:0,
+        reserved3:0, iomap_base:core::mem::size_of::<TaskStateSegment>() as u16,
+    };
+    core::ptr::addr_of_mut!(TSS).write(tss);
+    let base = core::ptr::addr_of!(TSS) as u64;
+    let limit = (core::mem::size_of::<TaskStateSegment>() - 1) as u64;
+    let tss_low = (limit & 0xffff)
+        | ((base & 0x00ff_ffff) << 16)
+        | (0x89u64 << 40)
+        | ((limit & 0x000f_0000) << 32)
+        | ((base & 0xff00_0000) << 32);
+    let gdt = core::ptr::addr_of_mut!(GDT).cast::<u64>();
+    gdt.add(0).write(0);
+    gdt.add(1).write(0x00af_9a00_0000_ffff);
+    gdt.add(2).write(0x00cf_9200_0000_ffff);
+    gdt.add(3).write(tss_low);
+    gdt.add(4).write(base >> 32);
+    let descriptor = Gdtr { limit:(5 * 8 - 1) as u16, base:gdt as u64 };
+    core::arch::asm!(
+        "lgdt [{gdtr}]",
+        "push 0x08",
+        "lea rax, [rip + 1f]",
+        "push rax",
+        "retfq",
+        "1:",
+        "mov ax, 0x10",
+        "mov ds, ax",
+        "mov es, ax",
+        "mov ss, ax",
+        "mov ax, 0x18",
+        "ltr ax",
+        gdtr=in(reg) &descriptor,
+        lateout("rax") _,
+    );
+}
+
 pub fn initialize() {
+    // SAFETY: CPU starts with interrupts disabled; GDT/TSS are installed
+    // before the IDT and before enabling hardware interrupts.
+    unsafe { install_gdt(); }
     let handlers:[usize;34] = [
         isr_0 as usize,isr_1 as usize,isr_2 as usize,isr_3 as usize,isr_4 as usize,isr_5 as usize,
         isr_6 as usize,isr_7 as usize,isr_8 as usize,isr_9 as usize,isr_10 as usize,isr_11 as usize,
@@ -56,8 +112,8 @@ pub fn initialize() {
     // SAFETY: IDT storage is static and is not modified after LIDT.
     unsafe {
         let table = core::ptr::addr_of_mut!(IDT) as *mut IdtEntry;
-        for i in 0..IDT_LEN { table.add(i).write(IdtEntry::gate(isr_default as usize)); }
-        for (i, handler) in handlers.iter().enumerate() { table.add(i).write(IdtEntry::gate(*handler)); }
+        for i in 0..IDT_LEN { table.add(i).write(IdtEntry::gate(isr_default as usize, 0)); }
+        for (i, handler) in handlers.iter().enumerate() { table.add(i).write(IdtEntry::gate(*handler, if i == 8 { 1 } else { 0 })); }
         let descriptor = Idtr { limit:(core::mem::size_of::<IdtEntry>()*IDT_LEN-1) as u16, base:table as u64 };
         core::arch::asm!("lidt [{}]", in(reg)&descriptor, options(readonly,nostack,preserves_flags));
         let master = inb(PIC1_DATA);
