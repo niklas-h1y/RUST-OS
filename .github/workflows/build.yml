@@ -1,58 +1,84 @@
-name: RUST-OS build
+name: RUST-OS 64-bit build
 
 on:
   push:
     branches: [main]
+    paths:
+      - "kernel/**"
+      - "bootloader/**"
+      - ".github/workflows/build.yml"
+      - "Cargo.toml"
+      - "rust-toolchain.toml"
+      - ".cargo/**"
   pull_request:
     branches: [main]
+    paths:
+      - "kernel/**"
+      - "bootloader/**"
+      - ".github/workflows/build.yml"
+      - "Cargo.toml"
+      - "rust-toolchain.toml"
+      - ".cargo/**"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: rust-os-build-${{ github.ref }}
+  group: rust-os-64bit-\${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: Build kernel and package ISO
+  build-64bit:
+    name: Build 64-bit kernel, UEFI loader and ISO
     runs-on: ubuntu-latest
     steps:
-      - name: Check out source
-        uses: actions/checkout@v4
-
+      - uses: actions/checkout@v4
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: x86_64-unknown-none
-          components: rust-src, llvm-tools-preview
-
-      - name: Install ISO packaging tools
+          targets: x86_64-unknown-none,x86_64-unknown-uefi
+      - name: Install ISO tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y xorriso mtools
-
-      - name: Build kernel ELF
-        run: cargo build --release --target x86_64-unknown-none
-
+          sudo apt-get install -y xorriso mtools dosfstools
+      - name: Build 64-bit kernel
+        run: cargo build --release --target x86_64-unknown-none -p rust-os-kernel
+      - name: Build Rust UEFI bootloader
+        run: cargo build --release --target x86_64-unknown-uefi -p rust-os-bootloader
+      - name: Package UEFI-bootable ISO
+        shell: bash
+        run: |
+          set -euo pipefail
+          EFI_BIN="$(find target/x86_64-unknown-uefi/release -maxdepth 1 -type f -iname 'BOOTX64.efi' -print -quit)"
+          test -n "$EFI_BIN"
+          mkdir -p dist/iso/EFI/BOOT
+          cp "$EFI_BIN" dist/iso/EFI/BOOT/BOOTX64.EFI
+          truncate -s 16M dist/iso/EFI/efiboot.img
+          mformat -i dist/iso/EFI/efiboot.img -F ::
+          mmd -i dist/iso/EFI/efiboot.img ::/EFI
+          mmd -i dist/iso/EFI/efiboot.img ::/EFI/BOOT
+          mcopy -i dist/iso/EFI/efiboot.img dist/iso/EFI/BOOT/BOOTX64.EFI ::/EFI/BOOT/BOOTX64.EFI
+          xorriso -as mkisofs -R -J -V RUSTOS64 -o dist/rust-os-x86_64.iso \\
+            -eltorito-alt-boot -e EFI/efiboot.img -no-emul-boot dist/iso
       - name: Upload kernel ELF
         uses: actions/upload-artifact@v4
         with:
-          name: rust-os-kernel-elf
+          name: rust-os-64bit-kernel-elf
           path: target/x86_64-unknown-none/release/rust-os-kernel
           if-no-files-found: error
           retention-days: 14
-
-      - name: Build bootable ISO
-        if: ${{ hashFiles('xtask/Cargo.toml') != '' }}
-        run: cargo run --release -p xtask -- iso
-
-      - name: Upload ISO
-        if: ${{ hashFiles('dist/*.iso') != '' }}
+      - name: Upload UEFI bootloader
         uses: actions/upload-artifact@v4
         with:
-          name: rust-os-iso
-          path: dist/*.iso
+          name: rust-os-uefi-bootloader
+          path: target/x86_64-unknown-uefi/release/BOOTX64.efi
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload bootable UEFI ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-os-x86_64-iso
+          path: dist/rust-os-x86_64.iso
           if-no-files-found: error
           retention-days: 14
