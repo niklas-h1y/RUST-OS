@@ -226,7 +226,7 @@ pub fn unmap_page(virtual_address: u64) -> bool {
 pub unsafe fn run_stress_test() -> bool {
     unsafe {
         let before = memory::free_page_count();
-        const TEST_VIRTUAL: u64 = 0xFFFF_8000_0000_0000;
+        const TEST_VIRTUAL: u64 = 0x4000_0000;
         crate::serial::write_str("VM test: allocate/map\n");
         if !map_owned_page(TEST_VIRTUAL, WRITABLE) { crate::serial::write_str("VM test: map failed\n"); return false; }
         crate::serial::write_str("VM test: translate\n");
