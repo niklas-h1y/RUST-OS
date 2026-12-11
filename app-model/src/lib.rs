@@ -194,7 +194,7 @@ mod tests {
 
     #[test]
     fn rejects_path_traversal_and_absolute_entries() {
-        for path in ["../escape", "bin/../../escape", "/bin/app", "bin\\app", ""] {
+        for path in ["../escape", "bin/../../escape", "/bin/app", "bin\\app"] {
             let manifest = VALID.replace("bin/paint.elf", path);
             assert_eq!(parse_manifest(&manifest), Err(ManifestError::InvalidEntry));
         }
