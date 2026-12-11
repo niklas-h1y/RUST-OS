@@ -101,7 +101,7 @@ fn ensure_table(directory_index: usize) -> Option<*mut u32> {
 /// Map an existing physical page. The mapping does not take ownership of it.
 pub fn map_page(virtual_address: u32, physical_address: u32, flags: u32) -> bool {
     if !unsafe { ACTIVE } || virtual_address % PAGE_SIZE != 0 || physical_address % PAGE_SIZE != 0
-        || physical_address >= 0x2000_0000 { return false; }
+        { return false; }
     let _guard = Guard::acquire();
     let directory_index = (virtual_address >> 22) as usize;
     let table_index = ((virtual_address >> 12) & 0x3FF) as usize;
@@ -195,4 +195,24 @@ pub unsafe fn run_stress_test() -> bool {
         if translate(TEST_VIRTUAL).is_some() || unmap_page(TEST_VIRTUAL) { crate::serial_write("i686 VM test: stale mapping\n"); return false; }
         memory::free_page_count() == before
     }
+}
+
+
+/// Map the BIOS VBE linear framebuffer into a reserved high virtual window.
+/// The framebuffer is device memory and is accessed only through this window.
+pub fn map_framebuffer(physical_address: u32, byte_len: usize) -> bool {
+    if !unsafe { ACTIVE } || physical_address == 0 || byte_len == 0 { return false; }
+    const WINDOW: u32 = 0xE000_0000;
+    let start = physical_address & !(PAGE_SIZE - 1);
+    let offset = physical_address - start;
+    let Some(span) = byte_len.checked_add(offset as usize) else { return false; };
+    let Some(rounded) = span.checked_add(PAGE_SIZE as usize - 1) else { return false; };
+    let pages = rounded / PAGE_SIZE as usize;
+    if pages == 0 || pages > 4096 { return false; }
+    for index in 0..pages {
+        let Some(physical) = start.checked_add(index as u32 * PAGE_SIZE) else { return false; };
+        let Some(virtual_address) = WINDOW.checked_add(index as u32 * PAGE_SIZE) else { return false; };
+        if !map_page(virtual_address, physical, WRITABLE) { return false; }
+    }
+    true
 }
