@@ -83,8 +83,8 @@ fn shell() -> ! {
     loop {
         if let Some(byte) = keyboard::read_char() {
             match byte {
-                b'\n => {
-                    console::write_byte(b'\n);
+                b'\n' => {
+                    console::write_byte(b'\n');
                     execute(&line[..length]);
                     line = [0; LINE_CAPACITY];
                     length = 0;
