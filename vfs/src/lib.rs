@@ -228,19 +228,31 @@ impl FileSystem {
 static LOCK: AtomicBool = AtomicBool::new(false);
 static mut FILE_SYSTEM: FileSystem = FileSystem::new();
 
-struct Guard;
+struct Guard { restore_interrupts: bool }
 impl Guard {
     fn acquire() -> Self {
+        // Keep the filesystem critical section atomic with respect to local
+        // IRQ handlers as well as other CPUs. The current kernels are
+        // single-core, but this also avoids an IRQ observing a half-updated FS.
+        let flags: usize;
+        #[cfg(target_arch = "x86_64")]
+        unsafe { core::arch::asm!("pushfq", "pop {}", "cli", out(reg) flags, options(preserves_flags)); }
+        #[cfg(target_arch = "x86")]
+        unsafe { core::arch::asm!("pushfd", "pop {}", "cli", out(reg) flags, options(preserves_flags)); }
         while LOCK.compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed).is_err() {
             core::hint::spin_loop();
         }
-        Self
+        Self { restore_interrupts: flags & (1 << 9) != 0 }
     }
 }
 impl Drop for Guard {
-    fn drop(&mut self) { LOCK.store(false, Ordering::Release); }
+    fn drop(&mut self) {
+        LOCK.store(false, Ordering::Release);
+        if self.restore_interrupts {
+            unsafe { core::arch::asm!("sti", options(nomem, nostack, preserves_flags)); }
+        }
+    }
 }
-
 pub fn initialize() -> Result<(), FsError> {
     let _guard = Guard::acquire();
     // SAFETY: all global filesystem access is serialized by LOCK.
