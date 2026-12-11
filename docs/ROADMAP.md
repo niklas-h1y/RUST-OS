@@ -14,8 +14,8 @@
 - [x] Add a two-stage BIOS loader that reads, loads, and jumps to the x86_64 kernel.
 - [x] Add a QEMU BIOS boot test that checks the kernel serial startup message.
 - [ ] Load the x86_64 kernel from the EFI system partition.
-- [ ] Define a versioned BIOS boot-information structure.
-- [ ] Collect and hand off the BIOS E820 memory map to the x86_64 kernel.
+- [x] Define a versioned BIOS boot-information structure.
+- [x] Collect and hand off the BIOS E820 memory map to the x86_64 kernel.
 - [ ] Integrate the shared Rust ELF validator into the BIOS loader.
 
 ## Milestone 0.2 — CPU and memory foundations
@@ -24,8 +24,8 @@
 - [x] Remap the legacy PIC and configure a 100 Hz PIT timer on i686.
 - [x] Validate the IRQ1 PS/2 set-1 keyboard driver and input queue in QEMU CI.
 - [x] Validate the initial i686 interactive command shell in QEMU CI.
-- [ ] Parse and validate the BIOS memory-map handoff in the x86_64 kernel.
-- [ ] Establish an x86_64 kernel-owned physical page bitmap allocator.
+- [x] Parse and validate the BIOS memory-map handoff in the x86_64 kernel.
+- [x] Establish an x86_64 kernel-owned physical page bitmap allocator.
 - [ ] Build and activate general kernel virtual-memory mappings.
 - [ ] Install an x86_64 Global Descriptor Table and Task State Segment.
 - [ ] Install an x86_64 Interrupt Descriptor Table and exception handlers.
