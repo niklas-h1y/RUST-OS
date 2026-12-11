@@ -140,7 +140,7 @@ fn execute(line:&[u8]) {
         "info"=>{
             console::write_line("Architecture: x86_64");
             console::write_line("Execution: freestanding, no_std, ring 0");
-            console::write_line("Console: VGA graphics mode 13h (320x200, 8-bit)");
+            console::write_line("Console: scalable framebuffer (VBE 1024x768 or VGA fallback)");
             console::write_line("Input: IRQ1 PS/2 set-1 keyboard queue");
             console::write_line("Boot info: versioned BIOS E820 handoff");
             console::write_line("Memory: Rust physical page bitmap allocator");
