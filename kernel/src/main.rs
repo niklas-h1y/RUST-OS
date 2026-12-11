@@ -27,6 +27,7 @@ static GLOBAL_ALLOCATOR: heap::PageHeap = heap::PageHeap;
 
 const VERSION: &str = "0.1.0";
 const LINE_CAPACITY: usize = 64;
+static mut FS_READ_BUFFER: [u8; rust_os_vfs::MAX_FILE_SIZE] = [0; rust_os_vfs::MAX_FILE_SIZE];
 
 fn banner() {
     console::initialize();
@@ -84,8 +85,8 @@ fn filesystem_command(command: &str) -> bool {
             } else { console::write_line("Usage: write /path text"); }
         }
         "cat" if !rest.is_empty() => {
-            let mut data = [0u8; MAX_FILE_SIZE];
-            match rust_os_vfs::read_file(rest, &mut data) {
+            let data = unsafe { &mut *core::ptr::addr_of_mut!(FS_READ_BUFFER) };
+            match rust_os_vfs::read_file(rest, data) {
                 Ok(len) => match core::str::from_utf8(&data[..len]) {
                     Ok(text) => console::write_line(text),
                     Err(_) => console::write_line("File is not UTF-8 text."),
