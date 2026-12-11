@@ -34,8 +34,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist/iso32/boot
-          objcopy -O binary --remove-section=.bss target/i686-unknown-linux-gnu/release/rust-os-kernel32 dist/iso32/boot/kernel-i686.bin
+          size -A target/i686-unknown-linux-gnu/release/rust-os-kernel32
+          objcopy -O binary --remove-section=.bss --remove-section=.sbss target/i686-unknown-linux-gnu/release/rust-os-kernel32 dist/iso32/boot/kernel-i686.bin
           KERNEL_BYTES=$(stat -c %s dist/iso32/boot/kernel-i686.bin)
+          echo "i686 BIOS kernel payload: $KERNEL_BYTES bytes"
           KERNEL_SECTORS=$(( (KERNEL_BYTES + 511) / 512 ))
           if [ "$KERNEL_SECTORS" -lt 1 ] || [ "$KERNEL_SECTORS" -gt 1024 ]; then
             echo "i686 kernel exceeds the 512 KiB BIOS staging limit" >&2
