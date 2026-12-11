@@ -182,6 +182,7 @@ fn shell()->! {
         desktop::poll_mouse();
         if let Some(byte)=keyboard::read_char() {
             desktop::handle_key(byte);
+            if !desktop::terminal_visible() { continue; }
             match byte {
                 b'\n'=>{
                     console::write_byte(b'\n');
