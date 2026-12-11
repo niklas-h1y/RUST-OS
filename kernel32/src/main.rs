@@ -272,8 +272,7 @@ fn vga_clear() {
 fn display(text: &str, row: usize, color: u8) {
     vga_write(text, row, 2, color);
     serial_write(text);
-    serial_write("
-");
+    serial_write("\n");
 }
 fn console_put(byte: u8) {
     unsafe {
