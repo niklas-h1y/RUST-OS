@@ -195,7 +195,8 @@ impl FileSystem {
         Ok(())
     }
 
-    pub fn list(&self, path: &str, output: &mut [DirectoryEntry]) -> Result<usize, FsError> {
+    pub fn list<F>(&self, path: &str, mut visitor: F) -> Result<usize, FsError>
+    where F: FnMut(&DirectoryEntry) {
         self.ensure_ready()?;
         let path = Self::validate_path(path)?;
         let parent_index = self.find(path).ok_or(FsError::NotFound)?;
@@ -204,12 +205,13 @@ impl FileSystem {
         for node in self.nodes.iter().filter(|node| node.used) {
             let full = &node.path[..node.path_len as usize];
             if full == path || Self::parent_path(full) != path { continue; }
-            if count == output.len() { return Err(FsError::BufferTooSmall); }
             let name = Self::basename(full);
-            for index in 0..name.len() { output[count].name[index] = name[index]; }
-            output[count].name_len = name.len() as u8;
-            output[count].kind = node.kind;
-            output[count].size = node.data_len;
+            let mut entry = DirectoryEntry::EMPTY;
+            for index in 0..name.len() { entry.name[index] = name[index]; }
+            entry.name_len = name.len() as u8;
+            entry.kind = node.kind;
+            entry.size = node.data_len;
+            visitor(&entry);
             count += 1;
         }
         Ok(count)
@@ -257,9 +259,10 @@ pub fn remove(path: &str) -> Result<(), FsError> {
     let _guard = Guard::acquire();
     unsafe { (&mut *core::ptr::addr_of_mut!(FILE_SYSTEM)).remove(path) }
 }
-pub fn list(path: &str, output: &mut [DirectoryEntry]) -> Result<usize, FsError> {
+pub fn list<F>(path: &str, visitor: F) -> Result<usize, FsError>
+where F: FnMut(&DirectoryEntry) {
     let _guard = Guard::acquire();
-    unsafe { (&*core::ptr::addr_of!(FILE_SYSTEM)).list(path, output) }
+    unsafe { (&*core::ptr::addr_of!(FILE_SYSTEM)).list(path, visitor) }
 }
 pub fn exists(path: &str) -> bool {
     let _guard = Guard::acquire();
@@ -319,11 +322,13 @@ mod tests {
         fs.format().unwrap();
         fs.mkdir("/Programs/paint").unwrap();
         fs.write_file("/Programs/paint/manifest", b"native").unwrap();
-        let mut entries = [DirectoryEntry::EMPTY; MAX_NODES];
-        let count = fs.list("/Programs", &mut entries).unwrap();
+        let mut count = 0usize;
+        fs.list("/Programs", |entry| {
+            count += 1;
+            assert_eq!(entry.name(), "paint");
+            assert_eq!(entry.kind, NodeKind::Directory);
+        }).unwrap();
         assert_eq!(count, 1);
-        assert_eq!(entries[0].name(), "paint");
-        assert_eq!(entries[0].kind, NodeKind::Directory);
     }
     #[test]
     fn enforces_file_size_and_output_capacity() {
