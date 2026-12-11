@@ -2,7 +2,7 @@ name: RUST-OS 64-bit build
 on:
   push:
     branches: [main]
-    paths: ["kernel/**", "app-model/**", "vfs/**", "boot-core/**", "bootloader/**", "boot/**", ".github/workflows/build.yml", "tools/**", "Cargo.toml", "rust-toolchain.toml", ".cargo/**"]
+    paths: ["kernel/**", "kernel32/**", "app-model/**", "vfs/**", "boot-core/**", "bootloader/**", "boot/**", ".github/workflows/build.yml", "tools/**", "Cargo.toml", "rust-toolchain.toml", ".cargo/**"]
   pull_request:
     branches: [main]
     paths: ["kernel/**", "boot-core/**", "bootloader/**", "boot/**", ".github/workflows/build.yml", "tools/**", "Cargo.toml", "rust-toolchain.toml", ".cargo/**"]
