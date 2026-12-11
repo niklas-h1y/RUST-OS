@@ -13,7 +13,7 @@ fn config(bus:u8,device:u8,function:u8,offset:u8)->u32 {
     unsafe { read_config(address) }
 }
 pub fn discover()->u32 {
-    let mut found=0u32; let mut reported=0u32;
+    let mut found=0u32; let mut reported=0u32; let mut storage=0u32;
     for bus in 0..=u8::MAX { for device in 0..32u8 {
         let id=config(bus,device,0,0);
         if id as u16==0xffff {continue;}
@@ -23,6 +23,15 @@ pub fn discover()->u32 {
             let value=if function==0{id}else{config(bus,device,function,0)};
             if value as u16==0xffff {continue;}
             found+=1;
+            let class=config(bus,device,function,0x08);
+            if (class>>24) as u8==0x01 {
+                storage+=1;
+                serial::write_str("PCI storage controller class/subclass/prog-if=0x");
+                serial::write_hex_u64(((class>>8)&0x00ff_ffff) as u64);
+                serial::write_str(" at "); serial::write_u32(bus as u32); serial::write_byte(b':');
+                serial::write_u32(device as u32); serial::write_byte(b'.'); serial::write_u32(function as u32);
+                serial::write_str("\n");
+            }
             if reported<8 {
                 serial::write_str("PCI "); serial::write_u32(bus as u32); serial::write_byte(b':');
                 serial::write_u32(device as u32); serial::write_byte(b'.'); serial::write_u32(function as u32);
@@ -32,6 +41,7 @@ pub fn discover()->u32 {
             }
         }
     }}
+    serial::write_str("PCI storage controllers found: "); serial::write_u32(storage); serial::write_str("\n");
     serial::write_str("PCI discovery complete; devices found: "); serial::write_u32(found); serial::write_str("\n");
     found
 }
