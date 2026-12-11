@@ -227,17 +227,17 @@ pub unsafe fn run_stress_test() -> bool {
     unsafe {
         let before = memory::free_page_count();
         const TEST_VIRTUAL: u64 = 0xFFFF_8000_0000_0000;
-        crate::serial::write_str("VM test: allocate/map\\n");
-        if !map_owned_page(TEST_VIRTUAL, WRITABLE) { crate::serial::write_str("VM test: map failed\\n"); return false; }
-        crate::serial::write_str("VM test: translate\\n");
-        let Some(physical) = translate(TEST_VIRTUAL) else { crate::serial::write_str("VM test: translate failed\\n"); return false; };
-        crate::serial::write_str("VM test: access\\n");
+        crate::serial::write_str("VM test: allocate/map\n");
+        if !map_owned_page(TEST_VIRTUAL, WRITABLE) { crate::serial::write_str("VM test: map failed\n"); return false; }
+        crate::serial::write_str("VM test: translate\n");
+        let Some(physical) = translate(TEST_VIRTUAL) else { crate::serial::write_str("VM test: translate failed\n"); return false; };
+        crate::serial::write_str("VM test: access\n");
         (TEST_VIRTUAL as *mut u64).write_volatile(0x5255_5354_4F53_3634);
-        if (TEST_VIRTUAL as *const u64).read_volatile() != 0x5255_5354_4F53_3634 { crate::serial::write_str("VM test: data mismatch\\n"); return false; }
-        crate::serial::write_str("VM test: unmap\\n");
-        if physical % PAGE_SIZE != 0 || !unmap_page(TEST_VIRTUAL) { crate::serial::write_str("VM test: unmap failed\\n"); return false; }
-        crate::serial::write_str("VM test: verify reclaim\\n");
-        if translate(TEST_VIRTUAL).is_some() || unmap_page(TEST_VIRTUAL) { crate::serial::write_str("VM test: stale mapping\\n"); return false; }
+        if (TEST_VIRTUAL as *const u64).read_volatile() != 0x5255_5354_4F53_3634 { crate::serial::write_str("VM test: data mismatch\n"); return false; }
+        crate::serial::write_str("VM test: unmap\n");
+        if physical % PAGE_SIZE != 0 || !unmap_page(TEST_VIRTUAL) { crate::serial::write_str("VM test: unmap failed\n"); return false; }
+        crate::serial::write_str("VM test: verify reclaim\n");
+        if translate(TEST_VIRTUAL).is_some() || unmap_page(TEST_VIRTUAL) { crate::serial::write_str("VM test: stale mapping\n"); return false; }
         memory::free_page_count() == before
     }
 }
