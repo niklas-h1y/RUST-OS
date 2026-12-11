@@ -186,9 +186,12 @@ pub fn free_pages(address: u32, count: usize) -> bool {
     let heads = core::ptr::addr_of!(ALLOCATION_HEAD_BITMAP) as *const u8;
     let tails = core::ptr::addr_of!(ALLOCATION_TAIL_BITMAP) as *const u8;
     if !unsafe { has_marker(heads, first) && has_marker(tails, end - 1) } { return false; }
-    // Reject a range that accidentally spans two adjacent allocations.
-    for page in (first + 1)..(end - 1) {
-        if unsafe { has_marker(heads, page) || has_marker(tails, page) } { return false; }
+    // Reject a range that accidentally spans adjacent allocations.
+    if count > 1 {
+        if unsafe { has_marker(tails, first) || has_marker(heads, end - 1) } { return false; }
+        for page in (first + 1)..(end - 1) {
+            if unsafe { has_marker(heads, page) || has_marker(tails, page) } { return false; }
+        }
     }
     for page in first..end { if !unsafe { is_allocated(page) } { return false; } }
     for page in first..end { unsafe { set_allocated(page, false); mark_free(page); } }
