@@ -49,44 +49,20 @@ fn table_pointer(entry: u64) -> *mut u64 { (entry & ADDRESS_MASK) as *mut u64 }
 
 unsafe fn allocate_table() -> Option<u64> {
     if memory::lock_is_held() { crate::serial::write_str("VM table: memory lock already held\n"); }
-    crate::serial::write_str("VM table: request physical page\n");
     let page = memory::allocate_page()?;
-    crate::serial::write_str("VM table: physical page acquired at 0x");
-    crate::serial::write_hex_u64(page);
-    crate::serial::write_str("; kernel end 0x");
-    crate::serial::write_hex_u64(core::ptr::addr_of!(__kernel_end) as u64);
-    crate::serial::write_str("\n");
     if page >= 0x4000_0000 {
-        crate::serial::write_str("VM table: frame outside bootstrap identity map\n");
         let _ = memory::free_page(page);
         return None;
     }
-    let cr0: u64;
-    let cr4: u64;
-    unsafe {
-        core::arch::asm!("mov {}, cr0", out(reg) cr0, options(nomem, nostack, preserves_flags));
-        core::arch::asm!("mov {}, cr4", out(reg) cr4, options(nomem, nostack, preserves_flags));
-    }
-    crate::serial::write_str("VM table: CR0=0x");
-    crate::serial::write_hex_u64(cr0);
-    crate::serial::write_str(" CR4=0x");
-    crate::serial::write_hex_u64(cr4);
-    crate::serial::write_str("\\nVM table: probe read\\n");
-    unsafe { let _ = core::ptr::read_volatile(page as *const u64); }
-    crate::serial::write_str("VM table: probe write\\n");
-    unsafe { core::ptr::write_volatile(page as *mut u64, 0); }
-    crate::serial::write_str("VM table: probe readback\\n");
-    unsafe { let _ = core::ptr::read_volatile(page as *const u64); }
-    crate::serial::write_str("VM table: clear page\\n");
-    // Use volatile stores for page-table memory: this keeps the operation
-    // scalar and avoids compiler-selected bulk memset sequences here.
+    // Clear page-table memory with scalar volatile stores. The bulk
+    // write_bytes sequence faulted in the early boot environment even though
+    // the frame was identity-mapped and SSE state was enabled.
     unsafe {
         let words = page as *mut u64;
         for index in 0..(PAGE_SIZE as usize / core::mem::size_of::<u64>()) {
             words.add(index).write_volatile(0);
         }
     }
-    crate::serial::write_str("VM table: page cleared\\n");
     Some(page)
 }
 
