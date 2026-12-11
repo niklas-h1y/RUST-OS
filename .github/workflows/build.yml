@@ -5,7 +5,7 @@ on:
     paths: ["kernel/**", "boot-core/**", "bootloader/**", "boot/**", ".github/workflows/build.yml", "Cargo.toml", "rust-toolchain.toml", ".cargo/**"]
   pull_request:
     branches: [main]
-    paths: ["kernel/**", "bootloader/**", "boot/**", ".github/workflows/build.yml", "Cargo.toml", "rust-toolchain.toml", ".cargo/**"]
+    paths: ["kernel/**", "boot-core/**", "bootloader/**", "boot/**", ".github/workflows/build.yml", "Cargo.toml", "rust-toolchain.toml", ".cargo/**"]
   workflow_dispatch:
 permissions:
   contents: read
