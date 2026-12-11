@@ -9,6 +9,17 @@ pub const MAX_PATH: usize = 127;
 pub const MAX_FILE_SIZE: usize = 1024;
 pub const MAX_NAME: usize = 31;
 
+// Avoid libc/compiler-rt memcmp in the freestanding kernel image.
+fn bytes_equal(left: &[u8], right: &[u8]) -> bool {
+    if left.len() != right.len() { return false; }
+    let mut index = 0usize;
+    while index < left.len() {
+        if left[index] != right[index] { return false; }
+        index += 1;
+    }
+    true
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum NodeKind { Directory, File }
 
@@ -69,11 +80,11 @@ impl FileSystem {
     fn find(&self, path: &[u8]) -> Option<usize> {
         self.nodes.iter().position(|node| node.used
             && node.path_len as usize == path.len()
-            && &node.path[..path.len()] == path)
+            && bytes_equal(&node.path[..path.len()], path))
     }
 
     fn parent_path<'a>(path: &'a [u8]) -> &'a [u8] {
-        if path == b"/" { return b""; }
+        if bytes_equal(path, b"/") { return b""; }
         match path.iter().rposition(|b| *b == b'/') {
             Some(0) => b"/",
             Some(index) => &path[..index],
@@ -82,7 +93,7 @@ impl FileSystem {
     }
 
     fn basename<'a>(path: &'a [u8]) -> &'a [u8] {
-        if path == b"/" { return b"/"; }
+        if bytes_equal(path, b"/") { return b"/"; }
         match path.iter().rposition(|b| *b == b'/') {
             Some(index) => &path[index + 1..],
             None => path,
@@ -95,13 +106,13 @@ impl FileSystem {
             || (bytes.len() > 1 && bytes[bytes.len()-1] == b'/') {
             return Err(FsError::InvalidPath);
         }
-        if bytes == b"/" { return Ok(bytes); }
+        if bytes_equal(bytes, b"/") { return Ok(bytes); }
         let mut start = 1usize;
         let mut i = 1usize;
         while i <= bytes.len() {
             if i == bytes.len() || bytes[i] == b'/' {
                 let part = &bytes[start..i];
-                if part.is_empty() || part == b"." || part == b".." { return Err(FsError::InvalidPath); }
+                if part.is_empty() || bytes_equal(part, b".") || bytes_equal(part, b"..") { return Err(FsError::InvalidPath); }
                 if part.len() > MAX_NAME { return Err(FsError::NameTooLong); }
                 if !part.iter().all(|b| b.is_ascii_alphanumeric() || matches!(*b, b'.'|b'_'|b'-')) {
                     return Err(FsError::InvalidPath);
@@ -130,7 +141,7 @@ impl FileSystem {
     pub fn mkdir(&mut self, path: &str) -> Result<(), FsError> {
         self.ensure_ready()?;
         let path = Self::validate_path(path)?;
-        if path == b"/" { return Err(FsError::AlreadyExists); }
+        if bytes_equal(path, b"/") { return Err(FsError::AlreadyExists); }
         self.insert(path, NodeKind::Directory)?;
         Ok(())
     }
@@ -139,7 +150,7 @@ impl FileSystem {
         self.ensure_ready()?;
         if data.len() > MAX_FILE_SIZE { return Err(FsError::FileTooLarge); }
         let path = Self::validate_path(path)?;
-        if path == b"/" { return Err(FsError::IsDirectory); }
+        if bytes_equal(path, b"/") { return Err(FsError::IsDirectory); }
         let index = match self.find(path) {
             Some(index) => {
                 if self.nodes[index].kind == NodeKind::Directory { return Err(FsError::IsDirectory); }
@@ -169,11 +180,11 @@ impl FileSystem {
     pub fn remove(&mut self, path: &str) -> Result<(), FsError> {
         self.ensure_ready()?;
         let path = Self::validate_path(path)?;
-        if path == b"/" { return Err(FsError::InvalidPath); }
+        if bytes_equal(path, b"/") { return Err(FsError::InvalidPath); }
         let index = self.find(path).ok_or(FsError::NotFound)?;
         if self.nodes[index].kind == NodeKind::Directory {
             if self.nodes.iter().any(|node| node.used && node.path_len as usize > path.len()
-                && &node.path[..path.len()] == path && node.path[path.len()] == b'/') {
+                && bytes_equal(&node.path[..path.len()], path) && node.path[path.len()] == b'/') {
                 return Err(FsError::DirectoryNotEmpty);
             }
         }
@@ -200,7 +211,7 @@ impl FileSystem {
             let node = &self.nodes[index];
             if node.used {
                 let full = &node.path[..node.path_len as usize];
-                if full != path && Self::parent_path(full) == path {
+                if !bytes_equal(full, path) && bytes_equal(Self::parent_path(full), path) {
                     if count == ordinal {
                         let name = Self::basename(full);
                         let mut byte_index = 0usize;
