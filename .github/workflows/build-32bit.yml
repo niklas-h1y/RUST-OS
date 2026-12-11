@@ -1,0 +1,47 @@
+name: RUST-OS 32-bit build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "kernel32/**"
+      - ".github/workflows/build-32bit.yml"
+      - "Cargo.toml"
+      - "rust-toolchain.toml"
+      - ".cargo/**"
+  pull_request:
+    branches: [main]
+    paths:
+      - "kernel32/**"
+      - ".github/workflows/build-32bit.yml"
+      - "Cargo.toml"
+      - "rust-toolchain.toml"
+      - ".cargo/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-os-32bit-\${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-32bit:
+    name: Build independent i686 kernel
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: i686-unknown-none
+      - name: Build 32-bit kernel ELF
+        run: cargo build --release --target i686-unknown-none -p rust-os-kernel32
+      - name: Upload 32-bit kernel
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-os-32bit-kernel-elf
+          path: target/i686-unknown-none/release/rust-os-kernel32
+          if-no-files-found: error
+          retention-days: 14
