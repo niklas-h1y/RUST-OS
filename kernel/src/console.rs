@@ -6,10 +6,10 @@ use rust_os_boot_core::BootInfo;
 const LOGICAL_WIDTH:usize=320;
 const LOGICAL_HEIGHT:usize=200;
 const FONT:*const u8=0xFFA6E as *const u8;
-const TEXT_X:usize=6;
-const TEXT_Y:usize=128;
-const TEXT_COLUMNS:usize=38;
-const TEXT_ROWS:usize=6;
+static mut TEXT_X:usize=32;
+static mut TEXT_Y:usize=95;
+static mut TEXT_COLUMNS:usize=31;
+static mut TEXT_ROWS:usize=8;
 static mut COLUMN:usize=0;
 static mut ROW:usize=0;
 static mut COLOR:u8=8;
@@ -124,14 +124,15 @@ pub fn draw_circle(cx:usize,cy:usize,radius:usize,color:u8){
 }
 pub fn draw_text_at(x:usize,y:usize,text:&str,color:u8){for(index,byte)in text.bytes().enumerate(){draw_glyph(x+index*8,y,byte,color);}}
 fn draw_glyph(x:usize,y:usize,character:u8,color:u8){for row in 0..8{let bits=unsafe{read_volatile(FONT.add(character as usize*8+row))};for column in 0..8{if bits&(0x80>>column)!=0{pixel(x+column,y+row,color);}}}}
-fn clear_terminal(){fill_rect(6,128,308,48,1);}
+fn clear_terminal(){let(x,y,columns,rows)=unsafe{(TEXT_X,TEXT_Y,TEXT_COLUMNS,TEXT_ROWS)};fill_rect(x,y,columns*8,rows*8,1);}
+pub fn set_terminal_area(x:usize,y:usize,columns:usize,rows:usize){unsafe{TEXT_X=x.min(320);TEXT_Y=y.min(200);TEXT_COLUMNS=columns.max(1).min((320-TEXT_X)/8);TEXT_ROWS=rows.max(1).min((200-TEXT_Y)/8);COLUMN=0;ROW=0;}clear_terminal();}
 pub fn clear(){clear_terminal();unsafe{COLUMN=0;ROW=0;}}
 pub fn set_color(color:u8){unsafe{COLOR=color;}}
 fn scroll(){
- let (scale,ox,oy,pitch,bpp)=unsafe{(SCALE,OFFSET_X,OFFSET_Y,FB_PITCH,FB_BPP)};
- let bytes=bpp/8;let row_bytes=TEXT_COLUMNS*8*scale*bytes;
- let start_x=ox+TEXT_X*scale;let start_y=oy+TEXT_Y*scale;
- let rows=(TEXT_ROWS*8-8)*scale;
+ let (scale,ox,oy,pitch,bpp,text_x,text_y,text_columns,text_rows)=unsafe{(SCALE,OFFSET_X,OFFSET_Y,FB_PITCH,FB_BPP,TEXT_X,TEXT_Y,TEXT_COLUMNS,TEXT_ROWS)};
+ let bytes=bpp/8;let row_bytes=text_columns*8*scale*bytes;
+ let start_x=ox+text_x*scale;let start_y=oy+text_y*scale;
+ let rows=(text_rows*8-8)*scale;
  for row in 0..rows{
   let src=unsafe{(FB_BASE as *const u8).add((start_y+row+8*scale)*pitch+start_x*bytes)};
   let dst=unsafe{(FB_BASE as *mut u8).add((start_y+row)*pitch+start_x*bytes)};
@@ -142,8 +143,8 @@ fn scroll(){
    unsafe{write_volatile(dst.add(offset),value);}
   }
  }
- fill_rect(TEXT_X,TEXT_Y+(TEXT_ROWS-1)*8,TEXT_COLUMNS*8,8,1);
- unsafe{ROW=TEXT_ROWS-1;}
+ fill_rect(text_x,text_y+(text_rows-1)*8,text_columns*8,8,1);
+ unsafe{ROW=text_rows-1;}
 }
 pub fn write_byte(byte:u8){
  if !crate::desktop::terminal_visible(){return;}
