@@ -134,6 +134,26 @@ fn shell()->! {
 
 #[no_mangle]
 pub extern "C" fn _start(boot_info_address:u64)->! {
+    // Establish the floating-point/SSE execution state before Rust code can
+    // reach compiler-generated SSE instructions (including write_bytes).
+    unsafe {
+        core::arch::asm!(
+            "mov rax, cr0",
+            "and rax, -13", // Clear CR0.EM and CR0.TS.
+            "or rax, 0x2",  // Set CR0.MP.
+            "mov cr0, rax",
+            "mov rax, cr4",
+            "or rax, 0x600", // CR4.OSFXSR | CR4.OSXMMEXCPT.
+            "mov cr4, rax",
+            "fninit",
+            lateout("rax") _,
+            options(nostack)
+        );
+    }
+
+    // Install GDT/TSS and all CPU exception gates before allocator and VM
+    // stress tests. initialize() deliberately leaves IF clear.
+    interrupts::initialize();
     serial::initialize();
     serial::write_str("\nRUST-OS | kernel ");
     serial::write_str(VERSION);
@@ -178,9 +198,9 @@ pub extern "C" fn _start(boot_info_address:u64)->! {
     }
     let _=pci::discover();
 
-    interrupts::initialize();
     serial::write_str("x86_64 GDT/TSS, IDT, PIC and 100 Hz PIT online.\n");
     serial::write_str("PS/2 keyboard IRQ1 enabled.\n");
+    interrupts::enable();
     while interrupts::ticks()==0 {
         unsafe{core::arch::asm!("hlt",options(nomem,nostack));}
     }
