@@ -68,3 +68,27 @@ fn draw_settings_icon(x:usize,y:usize) {
     }
     console::draw_circle(cx,cy,6,12); console::fill_rect(cx-2,cy-2,5,5,2);
 }
+
+/// Draw a small XOR pointer. Redrawing the previous position restores the
+/// exact pixels beneath it, so pointer movement never leaves trails.
+pub fn poll_mouse() {
+    static mut LAST_X:usize=usize::MAX;
+    static mut LAST_Y:usize=usize::MAX;
+    let (x,y)=crate::mouse::position();
+    unsafe{
+        if LAST_X!=usize::MAX { toggle_pointer(LAST_X,LAST_Y); }
+        toggle_pointer(x,y);
+        LAST_X=x; LAST_Y=y;
+    }
+}
+fn toggle_pointer(x:usize,y:usize){
+    let video=0xA0000 as *mut u8;
+    for (dx,dy) in [(0isize,0isize),(1,1),(2,2),(3,3),(4,4),(5,5),(1,0),(2,0),(3,0),(1,2),(2,3),(3,4),(4,5)]{
+        let px=x as isize+dx;let py=y as isize+dy;
+        if px>=0&&py>=0&&px<320&&py<200{
+            let p=unsafe{video.add(py as usize*320+px as usize)};
+            let old=unsafe{core::ptr::read_volatile(p)};
+            unsafe{core::ptr::write_volatile(p,old^0xff);}
+        }
+    }
+}
