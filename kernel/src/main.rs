@@ -43,27 +43,24 @@ fn prompt() {
 }
 
 fn filesystem_command(command: &str) -> bool {
-    use rust_os_vfs::{DirectoryEntry, FsError, NodeKind, MAX_FILE_SIZE};
+    use rust_os_vfs::{FsError, NodeKind, MAX_FILE_SIZE};
     let (verb, rest) = match command.split_once(' ') { Some(v) => v, None => (command, "") };
     match verb {
-        "ls" => {
+        "ls" =>         "ls" => {
             let path = if rest.is_empty() { "/" } else { rest };
-            let mut entries = [DirectoryEntry::EMPTY; 8];
-            serial::write_str("Filesystem ls: reading directory.\\n");
-            match rust_os_vfs::list(path, &mut entries) {
-                Ok(count) => {
-                    serial::write_str("Filesystem ls: directory read complete.\\n");
+            serial::write_str("Filesystem ls: reading directory.\n");
+            match rust_os_vfs::list(path, |entry| {
+                console::write_str(if entry.kind == NodeKind::Directory { "[DIR] " } else { "[FILE] " });
+                console::write_line(entry.name());
+                serial::write_str("FS entry: "); serial::write_str(entry.name()); serial::write_str("\n");
+            }) {
+                Ok(_) => {
+                    serial::write_str("Filesystem ls: directory read complete.\n");
                     console::write_line(path);
-                    for entry in entries.iter().take(count) {
-                        console::write_str(if entry.kind == NodeKind::Directory { "[DIR] " } else { "[FILE] " });
-                        console::write_line(entry.name());
-                        serial::write_str("FS entry: "); serial::write_str(entry.name()); serial::write_str("\n");
-                    }
                 }
                 Err(_) => console::write_line("Filesystem: cannot list that directory."),
             }
-        }
-        "mkdir" if !rest.is_empty() => {
+        } if !rest.is_empty() => {
             console::write_line(if rust_os_vfs::mkdir(rest).is_ok() { "Directory created." } else { "Filesystem: mkdir failed." });
         }
         "touch" if !rest.is_empty() => {
