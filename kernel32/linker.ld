@@ -12,7 +12,7 @@ SECTIONS
   .text ALIGN(4K) : { KEEP(*(.text._start)) *(.text .text.*) } :text
   .rodata ALIGN(4K) : { *(.rodata .rodata.*) } :text
   .data ALIGN(4K) : { *(.data .data.*) } :data
-  .bss ALIGN(4K) : {
+  .bss ALIGN(4K) (NOLOAD) : {
     __bss_start = .;
     *(COMMON)
     *(.bss .bss.*)
