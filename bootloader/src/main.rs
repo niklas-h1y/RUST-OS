@@ -50,6 +50,6 @@ fn main() -> Status {
     });
 
     loop {
-        uefi::boot::stall(250_000);
+        uefi::boot::stall(core::time::Duration::from_millis(250));
     }
 }
