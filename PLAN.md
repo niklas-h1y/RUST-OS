@@ -1,8 +1,8 @@
 # RUST-OS development plan
 
-**Current status: Phase 1 complete.** The working BIOS ISO is the regression
-baseline. Every completed item below has been committed and the 64-bit release
-build plus QEMU BIOS boot test has passed.
+**Current status: Phase 1 complete; Phase 2 in progress.** The BIOS ISO remains
+the regression baseline. Phase 2 changes are validated by separate x86_64 and
+i686 GitHub Actions builds and QEMU boot/input tests.
 
 ## Phase 1 — Stable x86_64 kernel foundation — COMPLETE
 
@@ -42,15 +42,25 @@ build plus QEMU BIOS boot test has passed.
 - [x] Preserve the independent i686 source and CI track.
 
 ## Phase 2 — Memory, input and hardware hardening
-- [ ] Add multi-page allocations and a reclaiming sub-page allocator (slab/free-list).
+- [ ] Add a reclaiming sub-page allocator (slab/free-list).
 - [ ] Add interrupt-safe synchronization and allocator ownership/double-free checks.
 - [ ] Add general kernel virtual-memory mappings and page-table ownership.
-- [ ] Add an automated QEMU keyboard-scancode injection test for the x86_64 IRQ1 path.
-- [ ] Improve keyboard translation (caps lock, extended keys and layout handling).
+- [ ] Validate automated QEMU keyboard-scancode injection for both x86_64 and i686.
+- [ ] Improve keyboard translation with layout selection and broader extended-key support.
 - [ ] Add full exception register dumps, structured log levels and a richer panic screen.
-- [ ] Discover PCI devices.
+- [ ] Validate PCI discovery on both architectures.
 - [ ] Add storage controller and block-device drivers.
 - [ ] Add a filesystem and persistent configuration.
+
+Phase 2 implementation underway: the x86_64 physical allocator now has
+contiguous multi-page allocation and allocation-ownership tracking; the global
+allocator accepts requests larger than one page. Both kernels now contain
+Rust PCI configuration-space enumeration, and the i686 shell exposes a `pci`
+diagnostic. The x86_64 keyboard path now handles Caps Lock and filters E0
+extended sequences; the i686 path already had Caps Lock and extended-sequence
+filtering. CI is being extended to inject keyboard commands and verify the
+new hardware diagnostics. The 32-bit kernel remains an independent build and
+boot track; its memory-management architecture is not yet shared with x86_64.
 
 ## Phase 3 — Native user environment
 - [ ] Define a native executable format and system-call ABI.
@@ -74,9 +84,10 @@ build plus QEMU BIOS boot test has passed.
 - Check off a task only after the implementation is committed and validated.
 
 ## Phase 1 implementation notes
-The physical allocator manages page frames below 1 GiB, matching the BIOS
-identity map. The initial global allocator dedicates one physical page to each
-allocation and accepts requests up to 4 KiB. The kernel is still single-core
-and ring 0; SMP-safe locking, user-mode transitions and general virtual memory
-are intentionally deferred to later phases. The x86_64 IRQ1 queue is wired to
-the shell; automated QEMU scancode injection is a Phase 2 test.
+The x86_64 physical allocator manages page frames below 1 GiB, matching the BIOS
+identity map. It can allocate contiguous page runs and records which pages are
+allocator-owned, rejecting repeated frees. The global allocator supports
+contiguous multi-page requests; small allocations still consume a whole page.
+The kernel is single-core and ring 0; its spin locks are not yet safe for
+allocator use from interrupt context. User-mode transitions and general virtual
+memory remain future work.
