@@ -43,20 +43,6 @@ impl Node {
     };
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct DirectoryEntry {
-    pub name: [u8; MAX_NAME],
-    pub name_len: u8,
-    pub kind: NodeKind,
-    pub size: u16,
-}
-impl DirectoryEntry {
-    pub const EMPTY: Self = Self { name: [0; MAX_NAME], name_len: 0, kind: NodeKind::File, size: 0 };
-    pub fn name(&self) -> &str {
-        core::str::from_utf8(&self.name[..self.name_len as usize]).unwrap_or("")
-    }
-}
-
 pub struct FileSystem { nodes: [Node; MAX_NODES], initialized: bool }
 impl FileSystem {
     pub const fn new() -> Self { Self { nodes: [Node::EMPTY; MAX_NODES], initialized: false } }
@@ -196,7 +182,7 @@ impl FileSystem {
     }
 
     pub fn list<F>(&self, path: &str, mut visitor: F) -> Result<usize, FsError>
-    where F: FnMut(&DirectoryEntry) {
+    where F: FnMut(&str, NodeKind, u16) {
         self.ensure_ready()?;
         let path = Self::validate_path(path)?;
         let parent_index = self.find(path).ok_or(FsError::NotFound)?;
@@ -206,12 +192,8 @@ impl FileSystem {
             let full = &node.path[..node.path_len as usize];
             if full == path || Self::parent_path(full) != path { continue; }
             let name = Self::basename(full);
-            let mut entry = DirectoryEntry::EMPTY;
-            for index in 0..name.len() { entry.name[index] = name[index]; }
-            entry.name_len = name.len() as u8;
-            entry.kind = node.kind;
-            entry.size = node.data_len;
-            visitor(&entry);
+            let name = core::str::from_utf8(name).unwrap_or("");
+            visitor(name, node.kind, node.data_len);
             count += 1;
         }
         Ok(count)
@@ -260,7 +242,7 @@ pub fn remove(path: &str) -> Result<(), FsError> {
     unsafe { (&mut *core::ptr::addr_of_mut!(FILE_SYSTEM)).remove(path) }
 }
 pub fn list<F>(path: &str, visitor: F) -> Result<usize, FsError>
-where F: FnMut(&DirectoryEntry) {
+where F: FnMut(&str, NodeKind, u16) {
     let _guard = Guard::acquire();
     unsafe { (&*core::ptr::addr_of!(FILE_SYSTEM)).list(path, visitor) }
 }
@@ -323,10 +305,10 @@ mod tests {
         fs.mkdir("/Programs/paint").unwrap();
         fs.write_file("/Programs/paint/manifest", b"native").unwrap();
         let mut count = 0usize;
-        fs.list("/Programs", |entry| {
+        fs.list("/Programs", |name, kind, _size| {
             count += 1;
-            assert_eq!(entry.name(), "paint");
-            assert_eq!(entry.kind, NodeKind::Directory);
+            assert_eq!(name, "paint");
+            assert_eq!(kind, NodeKind::Directory);
         }).unwrap();
         assert_eq!(count, 1);
     }
