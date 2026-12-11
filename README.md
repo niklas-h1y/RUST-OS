@@ -19,8 +19,17 @@ used only to automate builds and artifact packaging.
 - 64-bit: `.github/workflows/build.yml`
 - 32-bit: `.github/workflows/build-32bit.yml`
 
-Both workflows are manually runnable from GitHub Actions and publish kernel,
-UEFI loader, and ISO artifacts when their builds pass.
+Both workflows are manually runnable from GitHub Actions. After a successful
+run, open the run's **Artifacts** section and download the complete build bundle:
+
+- `rust-os-x86_64-build` — 64-bit ISO, kernel ELF, UEFI loader, build notes,
+  and SHA-256 checksums.
+- `rust-os-i686-build` — 32-bit ISO, kernel ELF, IA32 UEFI loader, build notes,
+  and SHA-256 checksums.
+
+Individual ISO, kernel, and UEFI-loader artifacts are also published separately.
+Artifacts are retained for 30 days (complete bundles) or 14 days (individual
+files). Failed or still-running builds do not have downloadable artifacts.
 
 ## Current implementation status
 
