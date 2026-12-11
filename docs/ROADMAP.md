@@ -58,18 +58,33 @@ virtual memory are subsequent hardening work.
 - [ ] Add user-mode isolation and an init process.
 - [ ] Add a native app lifecycle and package manager.
 
-## Milestone 0.5 — Graphical desktop
+## Milestone 0.5 — First bootable graphical desktop (x86_64 first)
 
-- [ ] Pass a framebuffer description from firmware/bootloader to the kernel.
-- [ ] Add a graphics-mode framebuffer driver and 2D drawing primitives.
-- [ ] Add bitmap/font rendering, a mouse cursor and pointer input.
-- [ ] Build a window manager and compositing desktop shell.
-- [ ] Create the home screen, taskbar, launcher and desktop icons.
-- [ ] Add a native app lifecycle and first-party desktop applications.
+This milestone is intentionally pulled forward. It does not wait for user-mode
+processes, storage or a filesystem: the first real desktop is a kernel-space
+graphical shell, while those systems continue in parallel.
 
-The visual target is a clean, modern desktop with a wallpaper, centered taskbar,
-rounded application windows and a consistent icon system. The desktop remains
-a later product milestone; the current kernel boots to a text shell.
+- [ ] Pass a validated graphics framebuffer description from the BIOS boot path.
+- [ ] Add Rust framebuffer primitives, clipping and pixel-format handling.
+- [ ] Render an original desktop background, taskbar and system status area.
+- [ ] Render a fixed desktop icon grid with **75 × 75 px default icons**.
+- [ ] Add keyboard navigation and a working launcher.
+- [ ] Keep a keyboard-accessible route to the diagnostic shell.
+- [ ] Boot the graphical desktop in QEMU and validate it in CI.
+
+## Milestone 0.6 — Interactive desktop and native apps
+
+- [ ] Add mouse input, cursor, focus handling and basic movable windows.
+- [ ] Add lightweight window composition and desktop settings.
+- [ ] Add the native process/app lifecycle and connect apps to kernel services.
+- [ ] Build Explorer, Terminal, Settings and Rust Installer as native Rust apps.
+- [ ] Add persistent files/configuration and native package management.
+- [ ] Port the validated graphical desktop to i686.
+
+The visual target is a clean, modern desktop with an original wallpaper,
+centered taskbar, 75 × 75 icons, rounded application windows and a consistent
+icon system. The first milestone is a real bootable graphical screen; full
+windowing and standalone applications are subsequent milestones.
 
 ## Engineering constraints
 
