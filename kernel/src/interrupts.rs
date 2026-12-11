@@ -151,9 +151,24 @@ pub fn initialize() {
         outb(PIC1_DATA,0xfc); outb(PIC2_DATA,0xff);
         let divisor=1_193_182u32/100;
         outb(PIT_CMD,0x36); outb(PIT_CH0,divisor as u8); outb(PIT_CH0,(divisor>>8) as u8);
+        // Enable the first PS/2 port and its IRQ in the controller command
+        // byte, then explicitly enable keyboard scanning (F4).
         for _ in 0..100_000 { if inb(0x64)&2==0 { break; } }
-        outb(0x64,0xae);
-        for _ in 0..32 { if inb(0x64)&1==0 { break; } let _=inb(0x60); }
+        outb(0x64,0x20); // Read controller configuration byte.
+        for _ in 0..100_000 { if inb(0x64)&1!=0 { break; } }
+        let config=inb(0x60);
+        let config=(config|0x01)&!0x10; // IRQ1 on, first-port clock enabled.
+        for _ in 0..100_000 { if inb(0x64)&2==0 { break; } }
+        outb(0x64,0x60);
+        for _ in 0..100_000 { if inb(0x64)&2==0 { break; } }
+        outb(0x60,config);
+        for _ in 0..100_000 { if inb(0x64)&2==0 { break; } }
+        outb(0x64,0xae); // Enable first PS/2 port.
+        for _ in 0..100_000 { if inb(0x64)&2==0 { break; } }
+        outb(0x60,0xf4); // Enable keyboard scanning.
+        for _ in 0..100_000 {
+            if inb(0x64)&1!=0 { let response=inb(0x60); if response==0xfa { break; } }
+        }
         core::arch::asm!("sti", options(nomem,nostack));
     }
 }
