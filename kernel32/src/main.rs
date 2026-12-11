@@ -33,6 +33,7 @@ static mut KEY_QUEUE: [u8; 128] = [0; 128];
 static KEY_SHIFT: AtomicBool = AtomicBool::new(false);
 static KEY_CAPS: AtomicBool = AtomicBool::new(false);
 static KEY_EXTENDED: AtomicBool = AtomicBool::new(false);
+static KEY_LAYOUT: AtomicU8 = AtomicU8::new(0); // 0 = US, 1 = German
 static mut VGA_ROW: usize = 0;
 static mut VGA_COLUMN: usize = 0;
 
@@ -274,6 +275,21 @@ fn keyboard_scancode(sc: u8) {
     if sc & 0x80 != 0 { return; }
     let shift = KEY_SHIFT.load(Ordering::Relaxed);
     let caps = KEY_CAPS.load(Ordering::Relaxed);
+    let german = KEY_LAYOUT.load(Ordering::Relaxed) == 1;
+    if german {
+        let translated = match sc {
+            0x15 => Some(if shift ^ caps { b'Z' } else { b'z' }),
+            0x2C => Some(if shift ^ caps { b'Y' } else { b'y' }),
+            0x1A => Some(if shift { b'U' } else { b'u' }),
+            0x27 => Some(if shift { b'O' } else { b'o' }),
+            0x28 => Some(if shift { b'A' } else { b'a' }),
+            0x0C => Some(if shift { b'S' } else { b's' }),
+            0x0D => Some(b'`'), 0x1B => Some(if shift { b'*' } else { b'+' }),
+            0x35 => Some(if shift { b'_' } else { b'-' }),
+            _ => None,
+        };
+        if let Some(byte) = translated { key_enqueue(byte); return; }
+    }
     let (a, b, letter) = match sc {
         0x02 => (49, 33, false), 0x03 => (50, 64, false), 0x04 => (51, 35, false),
         0x05 => (52, 36, false), 0x06 => (53, 37, false), 0x07 => (54, 94, false),
