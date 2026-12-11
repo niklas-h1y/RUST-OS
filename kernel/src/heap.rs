@@ -189,7 +189,7 @@ unsafe impl GlobalAlloc for PageHeap {
     unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
         if pointer.is_null() { return; }
         let _guard = Guard::acquire();
-        if deallocate_slab_object(pointer) { return; }
+        if unsafe { deallocate_slab_object(pointer) } { return; }
         if layout.align() as u64 > PAGE_SIZE { return; }
         let bytes = layout.size().max(1) as u64;
         let pages = ((bytes + PAGE_SIZE - 1) / PAGE_SIZE) as usize;
