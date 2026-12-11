@@ -92,6 +92,7 @@ mod tests {
         assert!(info.is_valid());
         assert!(!BootInfo { version: 2, ..info }.is_valid());
         assert!(!BootInfo { memory_map_entries: 65, ..info }.is_valid());
+        assert!(!BootInfo { memory_map_address: 0xFF_FF0, memory_map_entries: 2, ..info }.is_valid());
     }
 
     #[test]
