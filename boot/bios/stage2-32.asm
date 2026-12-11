@@ -98,7 +98,9 @@ protected_mode:
     mov ds, ax
     mov es, ax
     mov ss, ax
-    mov esp, 0x9F000
+    ; _start is entered by JMP, not CALL. Supply the i686 SysV entry alignment
+    ; (ESP = 12 mod 16, as if a return address had been pushed).
+    mov esp, 0x9EFFC
     cld
 
     ; Copy the staged flat kernel from 0x10000 to its linked address 1 MiB.
