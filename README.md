@@ -35,8 +35,9 @@ files). Failed or still-running builds do not have downloadable artifacts.
 
 ## Current implementation status
 
-Phase 1 of the x86_64 kernel foundation is complete. Phase 2 is in progress
-on both architecture tracks. Each push rebuilds the relevant kernel and ISO in
+Phase 1 of the kernel foundation is complete. Phase 2 remains in progress on
+both architecture tracks; storage drivers, filesystem persistence and further
+input/diagnostic hardening are still being developed. Each push rebuilds the relevant kernel and ISO in
 GitHub Actions; the downloadable artifacts are tied to the exact commit SHA.
 
 - Freestanding x86_64 and i686 Rust kernel crates.
@@ -46,12 +47,13 @@ GitHub Actions; the downloadable artifacts are tied to the exact commit SHA.
 - Rust x86_64 physical page bitmap allocator for the first identity-mapped
   GiB; low firmware memory and the kernel image are reserved.
 - Kernel-owned x86_64 GDT/TSS, IDT exception path, legacy PIC, and 100 Hz PIT.
-- x86_64 Rust global allocator with contiguous multi-page allocation and
-  ownership tracking; a sub-page slab allocator is still pending.
-- Rust PCI configuration-space enumeration on both x86_64 and i686; the i686
-  shell includes a `pci` inventory command.
-- x86_64 PS/2 keyboard supports Shift and Caps Lock; both kernels filter E0
-  extended scancode sequences.
+- x86_64 and i686 Rust global allocators with reclaiming sub-page slabs,
+  contiguous multi-page allocation and allocation-ownership tracking.
+- Rust PCI configuration-space enumeration on both x86_64 and i686, including
+  mass-storage-controller class identification; the i686 shell includes a
+  `pci` inventory command.
+- Both PS/2 keyboard drivers support Shift, Caps Lock and selectable US/German
+  layouts; unsupported E0 extended-key sequences are safely filtered.
 - Serial panic diagnostics and a VGA panic banner.
 - Custom legacy BIOS two-stage loader for x86_64: disk reads, protected-mode
   and long-mode transition, identity page tables, ELF segment loading, and
