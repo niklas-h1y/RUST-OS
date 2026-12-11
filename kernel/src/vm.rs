@@ -104,11 +104,15 @@ fn canonical(address: u64) -> bool {
 pub fn map_page(virtual_address: u64, physical_address: u64, flags: u64) -> bool {
     if virtual_address % PAGE_SIZE != 0 || physical_address % PAGE_SIZE != 0
         || !canonical(virtual_address) || physical_address >= 0x4000_0000 { return false; }
+    crate::serial::write_str("VM map: acquire lock\n");
     let _guard = Guard::acquire();
+    crate::serial::write_str("VM map: lock acquired\n");
     unsafe {
         let pml4 = current_root();
+        crate::serial::write_str("VM map: root read\n");
         let pml4_slot = pml4.add(((virtual_address >> 39) & 0x1FF) as usize);
-        let Some(pdpt) = ensure_child(pml4_slot) else { return false; };
+        let Some(pdpt) = ensure_child(pml4_slot) else { crate::serial::write_str("VM map: PML4 alloc failed\n"); return false; };
+        crate::serial::write_str("VM map: PDPT ready\n");
         let pdpt_slot = pdpt.add(((virtual_address >> 30) & 0x1FF) as usize);
         let pd = if pdpt_slot.read() & HUGE != 0 {
             let Some(split) = split_1g(pdpt_slot) else { return false; };
@@ -117,6 +121,7 @@ pub fn map_page(virtual_address: u64, physical_address: u64, flags: u64) -> bool
             let Some(child) = ensure_child(pdpt_slot) else { return false; };
             child
         };
+        crate::serial::write_str("VM map: PD ready\n");
         let pd_slot = pd.add(((virtual_address >> 21) & 0x1FF) as usize);
         let pt = if pd_slot.read() & HUGE != 0 {
             let Some(split) = split_2m(pd_slot) else { return false; };
@@ -125,21 +130,26 @@ pub fn map_page(virtual_address: u64, physical_address: u64, flags: u64) -> bool
             let Some(child) = ensure_child(pd_slot) else { return false; };
             child
         };
+        crate::serial::write_str("VM map: PT ready\n");
         let pte = pt.add(((virtual_address >> 12) & 0x1FF) as usize);
         if pte.read() & PRESENT != 0 { return false; }
         pte.write((physical_address & ADDRESS_MASK) | PRESENT | (flags & (WRITABLE | USER)));
         core::arch::asm!("invlpg [{}]", in(reg) virtual_address, options(nostack, preserves_flags));
     }
+    crate::serial::write_str("VM map: complete\n");
     true
 }
 
 /// Allocate a frame and map it with allocator ownership attached to the PTE.
 pub fn map_owned_page(virtual_address: u64, flags: u64) -> bool {
-    let Some(physical) = memory::allocate_page() else { return false; };
+    crate::serial::write_str("VM owned: allocate frame\n");
+    let Some(physical) = memory::allocate_page() else { crate::serial::write_str("VM owned: frame alloc failed\n"); return false; };
+    crate::serial::write_str("VM owned: frame allocated\n");
     if !map_page(virtual_address, physical, flags) {
         let _ = memory::free_page(physical);
         return false;
     }
+    crate::serial::write_str("VM owned: mark PTE\n");
     let _guard = Guard::acquire();
     unsafe {
         let pml4 = current_root();
