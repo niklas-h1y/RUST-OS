@@ -42,9 +42,61 @@ fn prompt() {
     console::write_str("> ");
 }
 
+fn filesystem_command(command: &str) -> bool {
+    use rust_os_vfs::{DirectoryEntry, FsError, NodeKind, MAX_FILE_SIZE, MAX_NODES};
+    let (verb, rest) = match command.split_once(' ') { Some(v) => v, None => (command, "") };
+    match verb {
+        "ls" => {
+            let path = if rest.is_empty() { "/" } else { rest };
+            let mut entries = [DirectoryEntry::EMPTY; MAX_NODES];
+            match rust_os_vfs::list(path, &mut entries) {
+                Ok(count) => {
+                    console::write_line(path);
+                    for entry in entries.iter().take(count) {
+                        console::write_str(if entry.kind == NodeKind::Directory { "[DIR] " } else { "[FILE] " });
+                        console::write_line(entry.name());
+                        serial::write_str("FS entry: "); serial::write_str(entry.name()); serial::write_str("\n");
+                    }
+                }
+                Err(_) => console::write_line("Filesystem: cannot list that directory."),
+            }
+        }
+        "mkdir" if !rest.is_empty() => {
+            console::write_line(if rust_os_vfs::mkdir(rest).is_ok() { "Directory created." } else { "Filesystem: mkdir failed." });
+        }
+        "touch" if !rest.is_empty() => {
+            console::write_line(if rust_os_vfs::write_file(rest, b"").is_ok() { "File created." } else { "Filesystem: touch failed." });
+        }
+        "write" if !rest.is_empty() => {
+            if let Some((path, data)) = rest.split_once(' ') {
+                console::write_line(if rust_os_vfs::write_file(path, data.as_bytes()).is_ok() { "File written." } else { "Filesystem: write failed." });
+            } else { console::write_line("Usage: write /path text"); }
+        }
+        "cat" if !rest.is_empty() => {
+            let mut data = [0u8; MAX_FILE_SIZE];
+            match rust_os_vfs::read_file(rest, &mut data) {
+                Ok(len) => {
+                    match core::str::from_utf8(&data[..len]) {
+                        Ok(text) => console::write_line(text),
+                        Err(_) => console::write_line("File is not UTF-8 text."),
+                    }
+                }
+                Err(FsError::NotFound) => console::write_line("File not found."),
+                Err(_) => console::write_line("Filesystem: cannot read that file."),
+            }
+        }
+        "rm" if !rest.is_empty() => {
+            console::write_line(if rust_os_vfs::remove(rest).is_ok() { "Removed." } else { "Filesystem: remove failed." });
+        }
+        _ => return false,
+    }
+    true
+}
+
 fn execute(line:&[u8]) {
     let command=core::str::from_utf8(line).unwrap_or("");
     if !command.is_empty() { serial::write_str("Shell command: "); serial::write_str(command); serial::write_str("\n"); }
+    if filesystem_command(command) { return; }
     match command {
         ""=>{},
         "help"=>{
@@ -59,6 +111,8 @@ fn execute(line:&[u8]) {
             console::write_line("  layout   Show keyboard layout");
             console::write_line("  layout us|de  Select US English or German layout");
             console::write_line("  apps     Show the application directory layout");
+            console::write_line("  ls [path]  List directory contents");
+            console::write_line("  mkdir path | touch path | write path text | cat path | rm path");
         },
         "about"=>{
             console::write_line("RUST-OS is an original operating system written in Rust.");
