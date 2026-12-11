@@ -42,6 +42,7 @@ pub fn discover()->u32 {
             }
         }
     }}
+    if storage==0 { serial::log_warn("No PCI mass-storage controller detected"); }
     serial::write_str("PCI storage controllers found: "); serial::write_u32(storage); serial::write_str("\n");
     serial::write_str("PCI discovery complete; devices found: "); serial::write_u32(found); serial::write_str("\n");
     found
