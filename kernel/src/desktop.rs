@@ -120,7 +120,7 @@ fn open(which:usize){
  crate::serial::write_str("Desktop window opened.\n");
 }
 pub fn terminal_visible()->bool{unsafe{ACTIVE==TERMINAL}}
-pub fn initialize(){theme(unsafe{THEME});desktop();crate::serial::write_str("Desktop window manager initialized.\n");}
+pub fn initialize(){theme(unsafe{THEME});desktop();crate::serial::write_str("Graphical desktop: rounded minimal launcher UI initialized.\n");}
 fn click(x:usize,y:usize){
  let active=unsafe{ACTIVE};
  if active==0{
