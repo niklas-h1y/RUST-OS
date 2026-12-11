@@ -478,22 +478,33 @@ unsafe fn init_mouse() {
 }
 
 fn filesystem_command(command: &str) -> bool {
-    use rust_os_vfs::{NodeKind, MAX_FILE_SIZE};
+    use rust_os_vfs::{NodeKind, MAX_FILE_SIZE, MAX_NAME};
     let (verb, rest) = match command.split_once(' ') { Some(v) => v, None => (command, "") };
     match verb {
         "ls" => {
             let path = if rest.is_empty() { "/" } else { rest };
             serial_write("Filesystem ls: reading directory.\n");
-            match rust_os_vfs::list(path, |name, kind, _size| {
-                console_write(if kind == NodeKind::Directory { "[DIR] " } else { "[FILE] " });
-                console_write(name); console_write("\n");
-                serial_write("FS entry: "); serial_write(name); serial_write("\n");
-            }) {
-                Ok(_) => {
-                    serial_write("Filesystem ls: directory read complete.\n");
-                    console_write(path); console_write("\n");
+            let mut ordinal = 0usize;
+            let mut name = [0u8; MAX_NAME];
+            loop {
+                match rust_os_vfs::list_entry(path, ordinal, &mut name) {
+                    Ok(Some((len, kind, _size))) => {
+                        let entry_name = core::str::from_utf8(&name[..len]).unwrap_or("");
+                        console_write(if kind == NodeKind::Directory { "[DIR] " } else { "[FILE] " });
+                        console_write(entry_name); console_write("\n");
+                        serial_write("FS entry: "); serial_write(entry_name); serial_write("\n");
+                        ordinal += 1;
+                    }
+                    Ok(None) => {
+                        serial_write("Filesystem ls: directory read complete.\n");
+                        console_write(path); console_write("\n");
+                        break;
+                    }
+                    Err(_) => {
+                        console_write("Filesystem: cannot list that directory.\n");
+                        break;
+                    }
                 }
-                Err(_) => console_write("Filesystem: cannot list that directory.\n"),
             }
         }
         "mkdir" if !rest.is_empty() => console_write(if rust_os_vfs::mkdir(rest).is_ok() { "Directory created.\n" } else { "Filesystem: mkdir failed.\n" }),
