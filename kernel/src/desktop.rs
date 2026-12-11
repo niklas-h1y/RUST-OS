@@ -92,7 +92,7 @@ pub fn poll_mouse() {
                 console::draw_text_at(112,110,name,11);
                 crate::serial::write_str("Mouse left-click selected launcher: ");
                 crate::serial::write_str(name);
-                crate::serial::write_str(" (application launch is not implemented).\\n");
+                crate::serial::write_str(" (application launch is not implemented).\n");
             }
         }
     }
