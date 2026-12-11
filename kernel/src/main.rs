@@ -29,8 +29,8 @@ const VERSION: &str = "0.1.0";
 const LINE_CAPACITY: usize = 64;
 static mut FS_READ_BUFFER: [u8; rust_os_vfs::MAX_FILE_SIZE] = [0; rust_os_vfs::MAX_FILE_SIZE];
 
-fn banner() {
-    console::initialize();
+fn banner(info: &BootInfo) {
+    console::initialize(info);
     serial::write_str("RUST-OS graphical desktop is running. Kernel console ready.\n");
 }
 
@@ -295,7 +295,7 @@ pub extern "C" fn _start(boot_info_address:u64)->! {
         unsafe{core::arch::asm!("hlt",options(nomem,nostack));}
     }
     serial::write_str("PIT timer interrupt: OK\n");
-    banner();
+    banner(unsafe { &*boot_info });
     shell()
 }
 
