@@ -99,8 +99,20 @@ pub fn map_page(virtual_address: u32, physical_address: u32, flags: u32) -> bool
 /// Allocate a physical frame and map it; unmap_page will release that frame.
 pub fn map_owned_page(virtual_address: u32, flags: u32) -> bool {
     let Some(physical) = memory::allocate_page() else { return false; };
-    if map_page(virtual_address, physical, flags | OWNED) { true }
-    else { let _ = memory::free_page(physical); false }
+    if map_page(virtual_address, physical, flags) {
+        let _guard = Guard::acquire();
+        unsafe {
+            let directory = core::ptr::addr_of!(PAGE_DIRECTORY).cast::<u32>();
+            let pde = directory.add((virtual_address >> 22) as usize).read();
+            let table = table_pointer(pde);
+            let pte = table.add(((virtual_address >> 12) & 0x3FF) as usize);
+            pte.write(pte.read() | OWNED);
+        }
+        true
+    } else {
+        let _ = memory::free_page(physical);
+        false
+    }
 }
 
 pub fn translate(virtual_address: u32) -> Option<u32> {
