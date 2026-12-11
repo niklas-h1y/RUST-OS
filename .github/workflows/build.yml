@@ -21,7 +21,7 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: x86_64-unknown-none,x86_64-unknown-uefi
+          targets: x86_64-unknown-none,x86_64-unknown-uefi,i686-unknown-linux-gnu
       - name: Enforce 80-100% Rust source share
         run: rustc tools/check_rust_ratio.rs -o /tmp/check-rust-ratio && /tmp/check-rust-ratio
       - name: Test shared process ABI
@@ -32,8 +32,14 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xorriso mtools dosfstools nasm binutils qemu-system-x86
+      - name: Validate 32-bit BIOS stage loader
+        run: |
+          nasm -f bin -D KERNEL_SECTORS=1 -D KERNEL_BYTES=512 boot/bios/stage2-32.asm -o /tmp/rust-os-stage2-i686.bin
+          test "$(stat -c %s /tmp/rust-os-stage2-i686.bin)" -eq $((30 * 512))
       - name: Build 64-bit kernel
         run: cargo build --release --target x86_64-unknown-none -p rust-os-kernel
+      - name: Build 32-bit kernel
+        run: cargo build --release --target i686-unknown-linux-gnu -p rust-os-kernel32
       - name: Build Rust UEFI bootloader
         run: cargo build --release --target x86_64-unknown-uefi -p rust-os-bootloader
       - name: Assemble BIOS floppy-emulation boot image
