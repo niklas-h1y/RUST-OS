@@ -278,14 +278,21 @@ fn fill_rect(x: usize, y: usize, w: usize, h: usize, color: u8) {
         for px in x..core::cmp::min(x + w, SCREEN_W) { pixel(px, py, color); }
     }
 }
+fn rounded_panel(x: usize, y: usize, w: usize, h: usize, fill: u8, border: u8) {
+    let radius = 6usize;
+    for row in 0..h {
+        let inset = if row < radius { radius - row } else if row >= h.saturating_sub(radius) { radius - (h - 1 - row) } else { 0 };
+        let left = x + inset; let width = w.saturating_sub(inset * 2);
+        if width > 0 { fill_rect(left, y + row, width, 1, fill); }
+        if row == 0 || row + 1 == h { fill_rect(left, y + row, width, 1, border); }
+        else if inset == 0 { pixel(x, y + row, border); pixel(x + w - 1, y + row, border); }
+    }
+}
 fn glyph(ch: u8, x: usize, y: usize, color: u8) {
-    // IBM-compatible BIOS 8x8 font at physical F000:FA6E.
     let font = (0xFFA6Eu32 as *const u8).wrapping_add((ch as usize) * 8);
     for row in 0..8 {
         let bits = unsafe { core::ptr::read_volatile(font.add(row)) };
-        for col in 0..8 {
-            if bits & (0x80 >> col) != 0 { pixel(x + col, y + row, color); }
-        }
+        for col in 0..8 { if bits & (0x80 >> col) != 0 { pixel(x + col, y + row, color); } }
     }
 }
 fn vga_write(text: &str, row: usize, column: usize, color: u8) {
@@ -299,27 +306,17 @@ fn vga_write(text: &str, row: usize, column: usize, color: u8) {
     }
 }
 fn desktop_initialize() {
-    fill_rect(0, 0, 320, 200, 1);
-    fill_rect(0, 0, 320, 18, 9);
-    vga_write("RUST-OS", 1, 2, 15);
-    vga_write("32-BIT DESKTOP", 1, 19, 14);
-    // Compact launch tiles reserve the desktop for future applications.
-    for (x, label, color) in [(16usize, "FILES", 14u8), (64, "TERMINAL", 11), (112, "SETTINGS", 13)] {
-        fill_rect(x, 30, 30, 30, 8);
-        fill_rect(x + 2, 32, 26, 26, color);
-        fill_rect(x + 7, 39, 16, 13, 0);
-        vga_write(label, 8, x / 8, 15);
-    }
-    fill_rect(8, 96, 304, 84, 8);
-    fill_rect(10, 98, 300, 80, 0);
-    vga_write("SYSTEM CONSOLE", 12, 2, 11);
-    // Persistent 18px taskbar with a start button and status area.
-    fill_rect(0, 182, 320, 18, 15);
-    fill_rect(4, 184, 58, 14, 4);
-    vga_write("START", 23, 1, 15);
-    vga_write("RUST-OS", 23, 9, 11);
-    vga_write("32-BIT  |  READY", 23, 22, 15);
-    serial_write("Graphical desktop: 1024x768x24 VBE (or VGA fallback), 3x scaled i686 UI.\\n");
+    fill_rect(0, 0, SCREEN_W, SCREEN_H, 1);
+    fill_rect(0, 0, SCREEN_W, 184, 2);
+    fill_rect(0, 92, SCREEN_W, 92, 1);
+    rounded_panel(22, 34, 48, 52, 2, 4); rounded_panel(29, 40, 34, 30, 1, 14);
+    fill_rect(39, 48, 14, 13, 14); vga_write("FILES", 10, 3, 15);
+    rounded_panel(91, 34, 48, 52, 2, 4); rounded_panel(98, 40, 34, 30, 1, 11);
+    fill_rect(107, 47, 16, 15, 11); vga_write("TERMINAL", 10, 11, 15);
+    rounded_panel(184, 34, 48, 52, 2, 4); rounded_panel(191, 40, 34, 30, 1, 13);
+    fill_rect(200, 47, 16, 15, 13); vga_write("SETTINGS", 10, 22, 15);
+    rounded_panel(0, 181, 320, 19, 0, 4);
+    vga_write("RUST-OS", 23, 2, 11); vga_write("READY", 23, 34, 7);
 }
 fn mouse_handle_byte(byte: u8) {
     // IRQ12 is the only writer of the packet buffer and index. The first
@@ -400,35 +397,31 @@ fn cursor_toggle(x: usize, y: usize) {
 fn mouse_cursor_poll() {
     static mut LAST_X: usize = usize::MAX;
     static mut LAST_Y: usize = usize::MAX;
+    static mut LAST_APP: u8 = 0xFF;
+    static mut LAST_CLICK_TICK: u32 = 0;
     let x = MOUSE_X.load(Ordering::Relaxed) as usize;
     let y = MOUSE_Y.load(Ordering::Relaxed) as usize;
-    unsafe {
-        if LAST_X != usize::MAX { cursor_toggle(LAST_X, LAST_Y); }
-        cursor_toggle(x, y);
-        LAST_X = x;
-        LAST_Y = y;
-    }
-
-    // The i686 desktop uses the same three launcher regions as its icon
-    // renderer. A left press selects a launcher; launching a process remains
-    // deliberately unavailable until the process subsystem exists.
-    if let Some((click_x, click_y, buttons)) = mouse_take_click() {
-        if buttons & 1 != 0 {
-            let selected = if (16..46).contains(&click_x) && (30..60).contains(&click_y) {
-                Some("Files")
-            } else if (64..94).contains(&click_x) && (30..60).contains(&click_y) {
-                Some("Terminal")
-            } else if (112..142).contains(&click_x) && (30..60).contains(&click_y) {
-                Some("Settings")
-            } else {
-                None
-            };
-            if let Some(name) = selected {
-                vga_write("Launcher selected:", 14, 2, 7);
-                vga_write(name, 14, 22, 11);
-                serial_write("Mouse left-click selected launcher: ");
-                serial_write(name);
-                serial_write(" (application launch is not implemented).\n");
+    unsafe { if LAST_X != usize::MAX { cursor_toggle(LAST_X, LAST_Y); } cursor_toggle(x, y); LAST_X = x; LAST_Y = y; }
+    if let Some((cx, cy, buttons)) = mouse_take_click() {
+        if buttons & 1 == 0 { return; }
+        let selected = if (22..70).contains(&cx) && (34..86).contains(&cy) { Some(0u8) }
+            else if (91..139).contains(&cx) && (34..86).contains(&cy) { Some(1u8) }
+            else if (184..232).contains(&cx) && (34..86).contains(&cy) { Some(2u8) } else { None };
+        if let Some(app_id) = selected {
+            let now = TICKS.load(Ordering::Relaxed);
+            let twice = unsafe { LAST_APP == app_id && now.wrapping_sub(LAST_CLICK_TICK) <= 70 };
+            unsafe { LAST_APP = app_id; LAST_CLICK_TICK = now; }
+            if twice {
+                desktop_initialize(); rounded_panel(20, 30, 280, 142, 1, 4); rounded_panel(20, 30, 280, 19, 3, 4);
+                let title = match app_id { 0 => "FILES", 1 => "TERMINAL", _ => "SETTINGS" };
+                vga_write(title, 4, 4, 11);
+                match app_id {
+                    0 => { vga_write("HOME", 8, 5, 11); vga_write("PROGRAMS", 10, 5, 7); vga_write("DESKTOP", 12, 5, 7); vga_write("DOWNLOADS", 14, 5, 7); }
+                    1 => { vga_write("RUST-OS SHELL", 9, 5, 11); vga_write("Keyboard shell is available.", 12, 5, 7); }
+                    _ => { vga_write("DISPLAY", 8, 5, 11); vga_write("THEMES AND DESKTOP", 10, 5, 7); }
+                }
+                vga_write("ESC TO CLOSE", 19, 5, 7);
+                serial_write("Desktop double-click opened: "); serial_write(title); serial_write("\n");
             }
         }
     }
@@ -437,10 +430,9 @@ fn vga_clear() {
     desktop_initialize();
     unsafe { VGA_ROW = 0; VGA_COLUMN = 0; }
 }
-fn display(text: &str, row: usize, color: u8) {
-    vga_write(text, row, 2, color);
-    serial_write(text);
-    serial_write("\n");
+fn display(text: &str, _row: usize, _color: u8) {
+    // Boot diagnostics stay on serial instead of being painted over the desktop.
+    serial_write(text); serial_write("\n");
 }
 fn console_put(byte: u8) {
     unsafe {
@@ -956,9 +948,7 @@ pub extern "C" fn _start(boot_info_address: u32) -> ! {
     // IF remains clear; PIC/PIT and maskable IRQs are initialized later.
     install_idt();
     serial_write("IDT exception gates: OK\n");
-    vga_clear();
     desktop_initialize();
-    vga_write("32-BIT KERNEL STARTUP", 3, 2, 15);
     display("RUST-OS 32-bit kernel 0.2.0", 4, 0x0F);
     display("Independent i686 kernel entry reached.", 6, 0x0A);
     display("BIOS boot and protected-mode handoff: OK", 8, 0x0A);
