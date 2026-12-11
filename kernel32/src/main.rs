@@ -810,6 +810,7 @@ pub extern "C" fn _start(boot_info_address: u32) -> ! {
         remap_pic();
         init_pit();
         init_keyboard();
+        init_mouse();
     }
     serial_write("PIC remapped; PIT configured for 100 Hz.\n");
     serial_write("PS/2 controller initialized; IRQ1 enabled.\n");
