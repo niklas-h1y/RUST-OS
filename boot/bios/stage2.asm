@@ -224,6 +224,8 @@ protected_mode:
     cmp byte [video_mode], 1
     jne .framebuffer_mapped
     mov eax, [0x6028]
+    cmp eax, 0x40000000
+    jb .framebuffer_mapped
     shr eax, 30
     and eax, 3
     shl eax, 3
