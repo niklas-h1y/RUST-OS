@@ -18,11 +18,39 @@ real_mode_start:
     mov sp, 0x7C00
     mov [boot_drive], dl
 
-    ; Enter the standard BIOS 320x200x256 graphics mode before protected mode.
-    ; The framebuffer at physical 0xA0000 is covered by the bootstrap identity map.
+    ; Prefer VBE 1024x768x24 with a linear framebuffer. Keep mode 13h
+    ; as a compatibility fallback for firmware without the requested mode.
     sti
+    mov ax, 0x4F01
+    mov cx, 0x0118
+    mov di, 0x6000
+    int 0x10
+    cmp ax, 0x004F
+    jne .legacy_video
+    mov ax, [0x6000]
+    and ax, 0x0081
+    cmp ax, 0x0081
+    jne .legacy_video
+    cmp word [0x6012], 1024
+    jne .legacy_video
+    cmp word [0x6014], 768
+    jne .legacy_video
+    cmp byte [0x6019], 24
+    jne .legacy_video
+    cmp byte [0x601B], 6
+    jne .legacy_video
+    mov ax, 0x4F02
+    mov bx, 0x4118
+    int 0x10
+    cmp ax, 0x004F
+    jne .legacy_video
+    mov byte [video_mode], 1
+    jmp .video_ready
+.legacy_video:
     mov ax, 0x0013
     int 0x10
+    mov byte [video_mode], 0
+.video_ready:
     cli
     xor ax, ax
     mov ds, ax
@@ -134,11 +162,15 @@ protected_mode:
     mov gs, ax
     mov ss, ax
     mov esp, 0x9F000
-    ; Fixed 40-byte BootInfo ABI; the map itself was filled by BIOS.
+    ; Versioned BootInfo: v2 carries the VBE linear framebuffer descriptor.
     mov dword [0x5000], 0x54535552
     mov dword [0x5004], 0x4942534F
     mov dword [0x5008], 1
     mov dword [0x500C], 40
+    cmp byte [video_mode], 1
+    jne .bootinfo_ready
+    mov dword [0x5008], 2
+    mov dword [0x500C], 72
     mov dword [0x5010], 0x5100
     mov dword [0x5014], 0
     movzx eax, word [e820_count]
@@ -146,10 +178,30 @@ protected_mode:
     mov dword [0x501C], 24
     mov al, [boot_drive]
     mov byte [0x5020], al
+    mov dword [0x5028], 0
+    mov dword [0x502C], 0
+    mov dword [0x5030], 0
+    mov dword [0x5034], 0
+    mov dword [0x5038], 0
+    mov dword [0x503C], 0
+    mov dword [0x5040], 0
+    cmp byte [video_mode], 1
+    jne .bootinfo_ready
+    mov eax, [0x6028]
+    mov dword [0x5028], eax
+    movzx eax, word [0x6010]
+    mov dword [0x5030], eax
+    movzx eax, word [0x6012]
+    mov dword [0x5034], eax
+    movzx eax, word [0x6014]
+    mov dword [0x5038], eax
+    movzx eax, byte [0x6019]
+    mov dword [0x503C], eax
+.bootinfo_ready:
 
     mov edi, 0x90000
     xor eax, eax
-    mov ecx, 3072
+    mov ecx, 4096
     rep stosd
     mov dword [0x90000], 0x91003
     mov dword [0x91000], 0x92003
@@ -162,6 +214,37 @@ protected_mode:
     add eax, 0x200000
     add edi, 8
     loop .map_page
+
+    ; VBE LFBs are commonly above 1 GiB. Add a dedicated page directory
+    ; and identity-map the framebuffer's 16 MiB window with uncached 2 MiB
+    ; pages, leaving the kernel's first-GiB identity map unchanged.
+    cmp byte [video_mode], 1
+    jne .framebuffer_mapped
+    mov eax, [0x6028]
+    shr eax, 30
+    and eax, 3
+    shl eax, 3
+    mov ebx, 0x91000
+    add ebx, eax
+    mov dword [ebx], 0x93003
+    mov dword [ebx + 4], 0
+    mov eax, [0x6028]
+    and eax, 0xFFE00000
+    mov edx, eax
+    or edx, 0x9B
+    shr eax, 21
+    and eax, 0x1FF
+    shl eax, 3
+    mov edi, 0x93000
+    add edi, eax
+    mov ecx, 8
+.map_framebuffer:
+    mov [edi], edx
+    mov dword [edi + 4], 0
+    add edx, 0x200000
+    add edi, 8
+    loop .map_framebuffer
+.framebuffer_mapped:
 
     ; Enable the architectural state required by compiler-generated SSE/SSE2.
     ; CR0.EM must be clear and CR0.MP set; CR4.OSFXSR and OSXMMEXCPT
