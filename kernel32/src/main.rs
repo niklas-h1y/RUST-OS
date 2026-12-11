@@ -128,11 +128,12 @@ fn configure_framebuffer(boot_info_address: u32) {
     let version = unsafe { core::ptr::read_unaligned(info.add(2)) };
     if version != 2 { return; }
     let physical = unsafe { core::ptr::read_unaligned(info.add(10)) };
+    let physical_high = unsafe { core::ptr::read_unaligned(info.add(11)) };
     let pitch = unsafe { core::ptr::read_unaligned(info.add(12)) };
     let width = unsafe { core::ptr::read_unaligned(info.add(13)) };
     let height = unsafe { core::ptr::read_unaligned(info.add(14)) };
     let bpp = unsafe { core::ptr::read_unaligned(info.add(15)) };
-    if physical == 0 || pitch < 1024 * 3 || width != 1024 || height != 768 || bpp != 24 { return; }
+    if physical == 0 || physical_high != 0 || pitch < 1024 * 3 || width != 1024 || height != 768 || bpp != 24 { return; }
     FB_PHYSICAL.store(physical, Ordering::Relaxed);
     FB_PITCH.store(pitch, Ordering::Relaxed);
 }
