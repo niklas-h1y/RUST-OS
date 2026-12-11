@@ -34,7 +34,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist/iso32/boot
-          objcopy -O binary target/i686-unknown-linux-gnu/release/rust-os-kernel32 dist/iso32/boot/kernel-i686.bin
+          objcopy -O binary --remove-section=.bss target/i686-unknown-linux-gnu/release/rust-os-kernel32 dist/iso32/boot/kernel-i686.bin
           KERNEL_BYTES=$(stat -c %s dist/iso32/boot/kernel-i686.bin)
           KERNEL_SECTORS=$(( (KERNEL_BYTES + 511) / 512 ))
           if [ "$KERNEL_SECTORS" -lt 1 ] || [ "$KERNEL_SECTORS" -gt 1024 ]; then
