@@ -471,13 +471,36 @@ pub extern "C" fn rust_interrupt_dispatch(frame: *const InterruptFrame) {
             unsafe { outb(PIC1_COMMAND, 0x20); }
         }
         _ => {
-            let eip = unsafe { (*frame)._eip };
-            serial_write("\nRUST-OS CPU exception, vector ");
-            if vector >= 10 { serial_byte(b'0' + (vector / 10) as u8); }
-            serial_byte(b'0' + (vector % 10) as u8);
-            serial_write(", EIP=0x");
-            serial_hex(eip);
-            serial_write(". System halted.\n");
+            // The ISR stub saves EDI, ESI, EBP, saved ESP, EBX, EDX,
+            // ECX and EAX before the vector/error/EIP frame.
+            let exception = unsafe { &*frame };
+            serial_write("\n[FATAL] CPU exception vector=0x");
+            serial_hex(exception.vector);
+            serial_write(" error=0x");
+            serial_hex(exception._error_code);
+            serial_write("\n  EIP=0x");
+            serial_hex(exception._eip);
+            serial_write(" CS=0x");
+            serial_hex(exception._cs);
+            serial_write(" EFLAGS=0x");
+            serial_hex(exception._eflags);
+            serial_write("\n  EDI=0x");
+            serial_hex(exception._edi);
+            serial_write(" ESI=0x");
+            serial_hex(exception._esi);
+            serial_write(" EBP=0x");
+            serial_hex(exception._ebp);
+            serial_write(" ESP=0x");
+            serial_hex(exception._saved_esp);
+            serial_write("\n  EBX=0x");
+            serial_hex(exception._ebx);
+            serial_write(" EDX=0x");
+            serial_hex(exception._edx);
+            serial_write(" ECX=0x");
+            serial_hex(exception._ecx);
+            serial_write(" EAX=0x");
+            serial_hex(exception._eax);
+            serial_write("\nSystem halted.\n");
             vga_write("CPU EXCEPTION - SYSTEM HALTED", 24, 2, 0x4F);
             halt();
         }
