@@ -645,6 +645,7 @@ fn shell() -> ! {
     let mut line = [0u8; 64];
     let mut len = 0usize;
     unsafe { VGA_ROW = 0; VGA_COLUMN = 0; }
+    serial_write("PS/2 keyboard IRQ1: ready\\n");
     console_write("RUST-OS> ");
     loop {
         mouse_cursor_poll();
