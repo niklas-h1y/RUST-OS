@@ -56,6 +56,8 @@ static mut WINDOW_MAXIMIZED: bool = false;
 static mut WINDOW_DRAGGING: bool = false;
 static mut DRAG_OFFSET_X: usize = 0;
 static mut DRAG_OFFSET_Y: usize = 0;
+static mut LAST_TITLE_CLICK_TICK: u32 = 0;
+static mut LAST_TITLE_CLICK_POS: (usize,usize) = (usize::MAX,usize::MAX);
 static mut TERM_X: usize = 36;
 static mut TERM_Y: usize = 102;
 static mut VGA_ROW: usize = 0;
@@ -514,8 +516,16 @@ fn mouse_cursor_poll() {
                     render_active_window();
                 }else if (wx+w-57..wx+w-43).contains(&cx)&&(wy+4..wy+20).contains(&cy){
                     desktop_initialize();
-                }else if (wx..wx+w).contains(&cx)&&(wy..wy+25).contains(&cy)&&!maximized{
-                    unsafe{WINDOW_DRAGGING=true;DRAG_OFFSET_X=cx-wx;DRAG_OFFSET_Y=cy-wy;}
+                }else if (wx..wx+w).contains(&cx)&&(wy..wy+25).contains(&cy){
+                    let now=TICKS.load(Ordering::Relaxed);
+                    let twice=unsafe{LAST_TITLE_CLICK_POS==(cx,cy)&&now.wrapping_sub(LAST_TITLE_CLICK_TICK)<=35};
+                    unsafe{LAST_TITLE_CLICK_POS=(cx,cy);LAST_TITLE_CLICK_TICK=now;}
+                    if twice{
+                        unsafe{WINDOW_MAXIMIZED=!maximized;WINDOW_X=if maximized{20}else{4};WINDOW_Y=if maximized{30}else{20};}
+                        render_active_window();
+                    }else if !maximized{
+                        unsafe{WINDOW_DRAGGING=true;DRAG_OFFSET_X=cx-wx;DRAG_OFFSET_Y=cy-wy;}
+                    }
                 }else if active==1&&(wy+54..wy+120).contains(&cy){
                     let row=((cy-(wy+54))/22).min(2) as u8;
                     unsafe{SELECTED_FILE=row;}
