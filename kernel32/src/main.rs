@@ -48,6 +48,8 @@ static MOUSE_CLICK_Y: AtomicU32 = AtomicU32::new(100);
 static MOUSE_PENDING_CLICKS: AtomicU8 = AtomicU8::new(0);
 static MOUSE_PACKET_INDEX: AtomicU8 = AtomicU8::new(0);
 static mut MOUSE_PACKET: [u8; 3] = [0; 3];
+static mut ACTIVE_WINDOW: u8 = 0;
+static mut SELECTED_FILE: u8 = 0;
 static mut VGA_ROW: usize = 0;
 static mut VGA_COLUMN: usize = 0;
 static mut FS_READ_BUFFER: [u8; rust_os_vfs::MAX_FILE_SIZE] = [0; rust_os_vfs::MAX_FILE_SIZE];
@@ -279,14 +281,27 @@ fn fill_rect(x: usize, y: usize, w: usize, h: usize, color: u8) {
     }
 }
 fn rounded_panel(x: usize, y: usize, w: usize, h: usize, fill: u8, border: u8) {
-    let radius = 6usize;
+    let radius = 7usize.min(w / 2).min(h / 2);
     for row in 0..h {
-        let inset = if row < radius { radius - row } else if row >= h.saturating_sub(radius) { radius - (h - 1 - row) } else { 0 };
-        let left = x + inset; let width = w.saturating_sub(inset * 2);
-        if width > 0 { fill_rect(left, y + row, width, 1, fill); }
+        let dy = if row < radius { radius - row } else if row >= h - radius { row - (h - radius - 1) } else { 0 };
+        let mut inset = 0usize;
+        if dy > 0 {
+            let limit = radius * radius - dy * dy;
+            while (inset + 1) * (inset + 1) <= limit { inset += 1; }
+            inset = radius - inset;
+        }
+        let left = x + inset;
+        let width = w.saturating_sub(inset * 2);
+        if width == 0 { continue; }
+        fill_rect(left, y + row, width, 1, fill);
         if row == 0 || row + 1 == h { fill_rect(left, y + row, width, 1, border); }
-        else if inset == 0 { pixel(x, y + row, border); pixel(x + w - 1, y + row, border); }
+        else if inset > 0 { pixel(left, y + row, border); pixel(left + width - 1, y + row, border); }
+        else { pixel(x, y + row, border); pixel(x + w - 1, y + row, border); }
     }
+}
+fn window_close_button(x: usize, y: usize) {
+    rounded_panel(x, y, 13, 13, 5, 5);
+    for i in 0..5 { pixel(x + 4 + i, y + 4 + i, 15); pixel(x + 8 - i, y + 4 + i, 15); }
 }
 fn glyph(ch: u8, x: usize, y: usize, color: u8) {
     let font = (0xFFA6Eu32 as *const u8).wrapping_add((ch as usize) * 8);
@@ -306,6 +321,7 @@ fn vga_write(text: &str, row: usize, column: usize, color: u8) {
     }
 }
 fn desktop_initialize() {
+    unsafe { ACTIVE_WINDOW = 0; }
     fill_rect(0, 0, SCREEN_W, SCREEN_H, 1);
     fill_rect(0, 0, SCREEN_W, 184, 2);
     fill_rect(0, 92, SCREEN_W, 92, 1);
@@ -402,27 +418,48 @@ fn mouse_cursor_poll() {
     static mut LAST_CLICK_TICK: u32 = 0;
     let x = MOUSE_X.load(Ordering::Relaxed) as usize;
     let y = MOUSE_Y.load(Ordering::Relaxed) as usize;
-    unsafe { if LAST_X != usize::MAX { cursor_toggle(LAST_X, LAST_Y); } cursor_toggle(x, y); LAST_X = x; LAST_Y = y; }
-    if let Some((cx, cy, buttons)) = mouse_take_click() {
-        if buttons & 1 == 0 { return; }
-        let selected = if (22..70).contains(&cx) && (34..86).contains(&cy) { Some(0u8) }
-            else if (91..139).contains(&cx) && (34..86).contains(&cy) { Some(1u8) }
-            else if (184..232).contains(&cx) && (34..86).contains(&cy) { Some(2u8) } else { None };
-        if let Some(app_id) = selected {
-            let now = TICKS.load(Ordering::Relaxed);
-            let twice = unsafe { LAST_APP == app_id && now.wrapping_sub(LAST_CLICK_TICK) <= 70 };
-            unsafe { LAST_APP = app_id; LAST_CLICK_TICK = now; }
-            if twice {
-                desktop_initialize(); rounded_panel(20, 30, 280, 142, 1, 4); rounded_panel(20, 30, 280, 19, 3, 4);
-                let title = match app_id { 0 => "FILES", 1 => "TERMINAL", _ => "SETTINGS" };
-                vga_write(title, 4, 4, 11);
-                match app_id {
-                    0 => { vga_write("HOME", 8, 5, 11); vga_write("PROGRAMS", 10, 5, 7); vga_write("DESKTOP", 12, 5, 7); vga_write("DOWNLOADS", 14, 5, 7); }
-                    1 => { vga_write("RUST-OS SHELL", 9, 5, 11); vga_write("Keyboard shell is available.", 12, 5, 7); }
-                    _ => { vga_write("DISPLAY", 8, 5, 11); vga_write("THEMES AND DESKTOP", 10, 5, 7); }
+    unsafe { if LAST_X != usize::MAX { cursor_toggle(LAST_X, LAST_Y); } cursor_toggle(x, y); LAST_X=x; LAST_Y=y; }
+    if let Some((cx,cy,buttons))=mouse_take_click() {
+        if buttons&1==0{return;}
+        let active=unsafe{ACTIVE_WINDOW};
+        if active!=0 {
+            if (280..301).contains(&cx)&&(31..50).contains(&cy) {
+                desktop_initialize();
+                unsafe { VGA_ROW=0; VGA_COLUMN=0; }
+            } else if active==1 && (80..145).contains(&cy) {
+                let row=((cy-80)/20).min(2) as u8;
+                unsafe { SELECTED_FILE=row; }
+                let labels=["PROGRAMS","DESKTOP","DOWNLOADS"];
+                for i in 0..3 {
+                    let yy=80+i*20;
+                    rounded_panel(34,yy,190,17,if i==row as usize{4}else{1},if i==row as usize{14}else{4});
+                    vga_write(labels[i],yy/8,5,if i==row as usize{15}else{7});
                 }
-                vga_write("ESC TO CLOSE", 19, 5, 7);
-                serial_write("Desktop double-click opened: "); serial_write(title); serial_write("\n");
+            } else if active==3 && (184..232).contains(&cx) {
+                vga_write("DISPLAY SETTINGS",16,5,11);
+            }
+            return;
+        }
+        let selected=if (22..70).contains(&cx)&&(34..86).contains(&cy){Some(0u8)}
+            else if (91..139).contains(&cx)&&(34..86).contains(&cy){Some(1u8)}
+            else if (184..232).contains(&cx)&&(34..86).contains(&cy){Some(2u8)}else{None};
+        if let Some(app_id)=selected {
+            let now=TICKS.load(Ordering::Relaxed);
+            let twice=unsafe{LAST_APP==app_id&&now.wrapping_sub(LAST_CLICK_TICK)<=70};
+            unsafe{LAST_APP=app_id;LAST_CLICK_TICK=now;}
+            if twice {
+                unsafe { ACTIVE_WINDOW=app_id+1; VGA_ROW=0; VGA_COLUMN=0; }
+                rounded_panel(20,30,280,142,1,4);
+                rounded_panel(20,30,280,19,3,4);
+                let title=match app_id{0=>"FILES",1=>"TERMINAL",_=>"SETTINGS"};
+                vga_write(title,4,4,11);
+                window_close_button(283,33);
+                match app_id {
+                    0=>{vga_write("HOME",8,5,11);vga_write("PROGRAMS",10,5,7);vga_write("DESKTOP",12,5,7);vga_write("DOWNLOADS",14,5,7);}
+                    1=>{vga_write("RUST-OS SHELL",9,5,11);vga_write("Keyboard shell is available.",12,5,7);console_write("RUST-OS> ");}
+                    _=>{vga_write("DISPLAY",8,5,11);vga_write("THEMES AND DESKTOP",10,5,7);vga_write("CLICK TO SELECT",14,5,7);}
+                }
+                serial_write("Desktop double-click opened: ");serial_write(title);serial_write("\n");
             }
         }
     }
@@ -436,6 +473,11 @@ fn display(text: &str, _row: usize, _color: u8) {
     serial_write(text); serial_write("\n");
 }
 fn console_put(byte: u8) {
+    if unsafe { ACTIVE_WINDOW != 2 } {
+        if byte == 10 { serial_byte(13); }
+        serial_byte(byte);
+        return;
+    }
     unsafe {
         match byte {
             10 => { VGA_COLUMN = 0; VGA_ROW += 1; }
