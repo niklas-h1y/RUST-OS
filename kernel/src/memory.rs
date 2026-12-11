@@ -73,6 +73,18 @@ pub unsafe fn initialize(boot_info_ptr: *const BootInfo) -> Result<(), MemoryErr
         let last = (end / PAGE_SIZE) as usize;
         for page in first..last { unsafe { mark_free(page); } }
     }
+    // Keep the BIOS stage-2 bootstrap paging structures and stack reserved.
+    // They live below 1 MiB and are already excluded by the usable-range clamp
+    // above; explicitly mark the range as well so this invariant remains clear
+    // if the allocator's low-memory policy changes later.
+    const BOOTSTRAP_RESERVED_START: u64 = 0x9_0000;
+    const BOOTSTRAP_RESERVED_END: u64 = 0xA_0000;
+    for page in (BOOTSTRAP_RESERVED_START / PAGE_SIZE) as usize
+        ..(BOOTSTRAP_RESERVED_END / PAGE_SIZE) as usize
+    {
+        unsafe { mark_used(page); }
+    }
+
     let kernel_end = core::ptr::addr_of!(__kernel_end) as u64;
     let reserved_end = kernel_end.max(0x10_0000).min(MAX_PHYSICAL_ADDRESS);
     for page in 0..((reserved_end + PAGE_SIZE - 1) / PAGE_SIZE) as usize {
