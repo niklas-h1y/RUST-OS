@@ -8,4 +8,14 @@ rustflags = [
   "-C", "relocation-model=static",
   "-C", "code-model=kernel",
   "-C", "force-frame-pointers=yes",
+  "-C", "link-arg=-e_start",
+]
+
+[target.i686-unknown-linux-gnu]
+rustflags = [
+  "-C", "linker=rust-lld",
+  "-C", "linker-flavor=ld.lld",
+  "-C", "relocation-model=static",
+  "-C", "force-frame-pointers=yes",
+  "-C", "link-arg=-e_start",
 ]
