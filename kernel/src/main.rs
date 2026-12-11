@@ -250,16 +250,13 @@ pub extern "C" fn _start(boot_info_address:u64)->! {
     let mut fs_probe_len = 0usize;
     let mut fs_probe_kind = rust_os_vfs::NodeKind::File;
     let mut fs_probe_size = 0u16;
-    match rust_os_vfs::list_entry("/", 0, &mut fs_probe, &mut fs_probe_len, &mut fs_probe_kind, &mut fs_probe_size) {
-        Ok(true) => {
-            serial::write_str("RAM filesystem root listing smoke test: ");
-            if let Ok(name) = core::str::from_utf8(&fs_probe[..fs_probe_len]) { serial::write_str(name); }
-            serial::write_str("\n");
-        }
-        _ => {
-            serial::write_str("FATAL: RAM filesystem root listing failed.\n");
-            loop { unsafe { core::arch::asm!("cli; hlt", options(nomem, nostack)); } }
-        }
+    if rust_os_vfs::list_entry("/", 0, &mut fs_probe, &mut fs_probe_len, &mut fs_probe_kind, &mut fs_probe_size) {
+        serial::write_str("RAM filesystem root listing smoke test: ");
+        if let Ok(name) = core::str::from_utf8(&fs_probe[..fs_probe_len]) { serial::write_str(name); }
+        serial::write_str("\n");
+    } else {
+        serial::write_str("FATAL: RAM filesystem root listing failed.\n");
+        loop { unsafe { core::arch::asm!("cli; hlt", options(nomem, nostack)); } }
     }
 
     let layout=Layout::from_size_align(8192,8).unwrap();
