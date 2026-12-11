@@ -77,7 +77,7 @@ runtime tests pass.
 - [x] Add Caps Lock translation and safely discard unsupported E0 extended-key sequences.
 - [ ] Add selectable keyboard layouts and broader extended-key support.
 - [x] Emit saved CPU registers on fatal x86_64 exceptions; include CR2 for page faults.
-- [ ] Validate the i686 saved-register and CR2 exception dump with a deliberate fault-injection test.
+- [x] Validate the i686 saved-register and CR2 exception dump with a deliberate fault-injection test in QEMU CI.
 - [ ] Add structured log levels and a richer panic screen.
 
 ### Hardware and persistence
@@ -94,10 +94,9 @@ Both VM implementations support page mapping, owned-frame release, and
 reclamation of empty dynamic page tables. The i686 BIOS entry now establishes
 the Rust ABI's required stack alignment, and its paging structures are
 explicitly 4 KiB aligned. QEMU CI validates the i686 VM stress test, PIT,
-keyboard input, PCI enumeration and interactive shell. The i686 exception
-register dump (including CR2 on page faults) is implemented, but still needs
-a deliberate fault-injection test. UEFI bootloader-to-kernel handoff is not
-yet complete.
+keyboard input, PCI enumeration and interactive shell. The i686 exception register dump (including CR2 on page faults) is implemented
+and validated by a deliberate unmapped-write test in QEMU CI. UEFI
+bootloader-to-kernel handoff is not yet complete.
 
 ## Phase 3 — Native user environment — NOT STARTED
 
@@ -159,6 +158,7 @@ product direction, not code or asset sources.
 
 ## Engineering rules
 
+- Keep tracked implementation source between 80% and 100% Rust by non-empty source lines; CI enforces the ratio.
 - Prefer Rust and no_std; use assembly only at firmware/CPU boundaries.
 - Do not copy source files, code or assets from other repositories.
 - Dependencies may be used as libraries after review; they must not replace
