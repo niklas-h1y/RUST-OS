@@ -27,18 +27,33 @@ jobs:
       - name: Install ISO and boot tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y xorriso mtools dosfstools nasm
+          sudo apt-get install -y xorriso mtools dosfstools nasm binutils qemu-system-x86
       - name: Build 32-bit kernel
         run: cargo build --release --target i686-unknown-linux-gnu -p rust-os-kernel32
+      - name: Convert kernel ELF to flat BIOS payload
+        run: |
+          set -euo pipefail
+          mkdir -p dist/iso32/boot
+          objcopy -O binary target/i686-unknown-linux-gnu/release/rust-os-kernel32 dist/iso32/boot/kernel-i686.bin
+          KERNEL_BYTES=$(stat -c %s dist/iso32/boot/kernel-i686.bin)
+          KERNEL_SECTORS=$(( (KERNEL_BYTES + 511) / 512 ))
+          if [ "$KERNEL_SECTORS" -lt 1 ] || [ "$KERNEL_SECTORS" -gt 1024 ]; then
+            echo "i686 kernel exceeds the 512 KiB BIOS staging limit" >&2
+            exit 1
+          fi
+          nasm -f bin -D KERNEL_SECTORS="$KERNEL_SECTORS" -D KERNEL_BYTES="$KERNEL_BYTES" boot/bios/stage2-32.asm -o dist/iso32/boot/bios-stage2.bin
+          test "$(stat -c %s dist/iso32/boot/bios-stage2.bin)" -eq $((30 * 512))
       - name: Build Rust IA32 UEFI bootloader
         run: cargo build --release --target i686-unknown-uefi -p rust-os-bootloader --bin BOOTIA32
-      - name: Build minimal BIOS boot image
+      - name: Assemble BIOS floppy-emulation image
         run: |
-          mkdir -p dist/iso32/boot
+          set -euo pipefail
           nasm -f bin boot/bios/boot.asm -o dist/iso32/boot/bios-sector.bin
           test "$(stat -c %s dist/iso32/boot/bios-sector.bin)" -eq 512
-          cp dist/iso32/boot/bios-sector.bin dist/iso32/boot/bios.img
-          truncate -s 2048 dist/iso32/boot/bios.img
+          truncate -s 1474560 dist/iso32/boot/bios.img
+          dd if=dist/iso32/boot/bios-sector.bin of=dist/iso32/boot/bios.img conv=notrunc
+          dd if=dist/iso32/boot/bios-stage2.bin of=dist/iso32/boot/bios.img bs=512 seek=1 conv=notrunc
+          dd if=dist/iso32/boot/kernel-i686.bin of=dist/iso32/boot/bios.img bs=512 seek=32 conv=notrunc
       - name: Package BIOS and IA32 UEFI bootable ISO
         shell: bash
         run: |
@@ -52,7 +67,23 @@ jobs:
           mmd -i dist/iso32/EFI/efiboot.img ::/EFI
           mmd -i dist/iso32/EFI/efiboot.img ::/EFI/BOOT
           mcopy -i dist/iso32/EFI/efiboot.img dist/iso32/EFI/BOOT/BOOTIA32.EFI ::/EFI/BOOT/BOOTIA32.EFI
-          xorriso -as mkisofs -R -J -V RUSTOS32 -o dist/rust-os-i686.iso -b boot/bios.img -no-emul-boot -boot-load-size 4 -eltorito-alt-boot -e EFI/efiboot.img -no-emul-boot dist/iso32
+          xorriso -as mkisofs -R -J -V RUSTOS32 -o dist/rust-os-i686.iso -b boot/bios.img -c boot/boot.cat -boot-load-size 4 -eltorito-alt-boot -e EFI/efiboot.img -no-emul-boot dist/iso32
+      - name: Test 32-bit BIOS kernel handoff in QEMU
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +e
+          timeout 10s qemu-system-i386 -machine pc -m 128M -cdrom dist/rust-os-i686.iso -boot d -display none -serial file:dist/qemu-i686-serial.log -monitor none -no-reboot -no-shutdown
+          qemu_status=$?
+          set -e
+          if [ "$qemu_status" -ne 124 ]; then
+            cat dist/qemu-i686-serial.log || true
+            echo "QEMU exited unexpectedly with status $qemu_status" >&2
+            exit 1
+          fi
+          cat dist/qemu-i686-serial.log
+          grep -F "RUST-OS 32-bit kernel 0.1.0" dist/qemu-i686-serial.log
+          grep -F "Independent i686 kernel entry reached." dist/qemu-i686-serial.log
       - name: Upload 32-bit kernel ELF
         uses: actions/upload-artifact@v4
         with:
@@ -73,11 +104,12 @@ jobs:
           mkdir -p dist/artifacts32
           cp dist/rust-os-i686.iso dist/artifacts32/
           cp target/i686-unknown-linux-gnu/release/rust-os-kernel32 dist/artifacts32/kernel-i686.elf
+          cp dist/iso32/boot/kernel-i686.bin dist/artifacts32/kernel-i686.bin
           EFI_BIN="$(find target/i686-unknown-uefi/release -maxdepth 1 -type f -iname 'BOOTIA32.efi' -print -quit)"
           test -n "$EFI_BIN"
           cp "$EFI_BIN" dist/artifacts32/BOOTIA32.EFI
-          printf '%s\n' "RUST-OS i686 build" "Commit: $GITHUB_SHA" "Boot: BIOS and IA32 UEFI ISO" "Kernel: ELF32 target build" "Note: BIOS stage currently displays the boot status screen; kernel handoff is not yet implemented." > dist/artifacts32/BUILD-INFO.txt
-          (cd dist/artifacts32 && sha256sum rust-os-i686.iso kernel-i686.elf BOOTIA32.EFI BUILD-INFO.txt > SHA256SUMS)
+          printf '%s\\n' "RUST-OS i686 build" "Commit: $GITHUB_SHA" "Boot: BIOS floppy-emulation image + IA32 UEFI application" "BIOS kernel: flat i686 image loaded at 1 MiB and entered in protected mode" > dist/artifacts32/BUILD-INFO.txt
+          (cd dist/artifacts32 && sha256sum rust-os-i686.iso kernel-i686.elf kernel-i686.bin BOOTIA32.EFI BUILD-INFO.txt > SHA256SUMS)
       - name: Upload 32-bit BIOS and UEFI ISO
         uses: actions/upload-artifact@v4
         with:
