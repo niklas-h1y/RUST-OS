@@ -136,7 +136,7 @@ impl FileSystem {
         let node = &mut self.nodes[slot];
         node.used = true;
         node.kind = kind;
-        node.path[..path.len()].copy_from_slice(path);
+        for (index, byte) in path.iter().enumerate() { node.path[index] = *byte; }
         node.path_len = path.len() as u8;
         Ok(slot)
     }
@@ -162,8 +162,8 @@ impl FileSystem {
             None => self.insert(path, NodeKind::File)?,
         };
         let node = &mut self.nodes[index];
-        node.data[..data.len()].copy_from_slice(data);
-        node.data[data.len()..].fill(0);
+        for (index, byte) in data.iter().enumerate() { node.data[index] = *byte; }
+        for byte in node.data[data.len()..].iter_mut() { *byte = 0; }
         node.data_len = data.len() as u16;
         Ok(())
     }
@@ -176,7 +176,7 @@ impl FileSystem {
         if node.kind == NodeKind::Directory { return Err(FsError::IsDirectory); }
         let len = node.data_len as usize;
         if output.len() < len { return Err(FsError::BufferTooSmall); }
-        output[..len].copy_from_slice(&node.data[..len]);
+        for index in 0..len { output[index] = node.data[index]; }
         Ok(len)
     }
 
@@ -206,12 +206,10 @@ impl FileSystem {
             if full == path || Self::parent_path(full) != path { continue; }
             if count == output.len() { return Err(FsError::BufferTooSmall); }
             let name = Self::basename(full);
-            let mut entry = DirectoryEntry::EMPTY;
-            entry.name[..name.len()].copy_from_slice(name);
-            entry.name_len = name.len() as u8;
-            entry.kind = node.kind;
-            entry.size = node.data_len;
-            output[count] = entry;
+            for index in 0..name.len() { output[count].name[index] = name[index]; }
+            output[count].name_len = name.len() as u8;
+            output[count].kind = node.kind;
+            output[count].size = node.data_len;
             count += 1;
         }
         Ok(count)
