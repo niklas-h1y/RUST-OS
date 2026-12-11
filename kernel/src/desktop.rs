@@ -88,8 +88,8 @@ pub fn poll_mouse() {
                 else{None};
             if let Some(name)=selection{
                 console::fill_rect(8,110,240,8,1);
-                console::draw_text_at(8,110,"Selected launcher:",7);
-                console::draw_text_at(112,110,name,11);
+                console::draw_text_at(8,110,"Selected:",7);
+                console::draw_text_at(88,110,name,11);
                 crate::serial::write_str("Mouse left-click selected launcher: ");
                 crate::serial::write_str(name);
                 crate::serial::write_str(" (application launch is not implemented).\n");
