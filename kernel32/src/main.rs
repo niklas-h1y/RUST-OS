@@ -153,6 +153,7 @@ fn vga_write(text: &str, row: usize, column: usize, color: u8) {
 fn display(text: &str, row: usize, color: u8) {
     vga_write(text, row, 2, color);
     serial_write(text);
+    serial_write("\n");
 }
 
 
