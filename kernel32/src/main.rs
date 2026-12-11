@@ -240,8 +240,7 @@ fn vga_write(text: &str, row: usize, column: usize, color: u8) {
     let mut x = column * 8;
     let mut y = row * 8;
     for b in text.bytes() {
-        if b == b'
-' { y += 8; x = column * 8; continue; }
+        if b == b'\n' { y += 8; x = column * 8; continue; }
         if x + 8 > SCREEN_W || y + 8 > SCREEN_H { break; }
         glyph(b, x, y, color);
         x += 8;
@@ -264,8 +263,7 @@ fn desktop_initialize() {
     vga_write("SYSTEM CONSOLE", 15, 2, 11);
     fill_rect(0, 192, 320, 8, 9);
     vga_write("RUST-OS  |  DESKTOP", 24, 1, 15);
-    serial_write("Graphical desktop: VGA mode 13h, 320x200, 64x64 icon tiles.
-");
+    serial_write("Graphical desktop: VGA mode 13h, 320x200, 64x64 icon tiles.\n");
 }
 fn vga_clear() {
     desktop_initialize();
