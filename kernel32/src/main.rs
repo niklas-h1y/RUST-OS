@@ -782,17 +782,12 @@ fn shell() -> ! {
         mouse_cursor_poll();
         if let Some(b) = key_dequeue() {
             if unsafe { ACTIVE_WINDOW == 0 } && b != 27 {
-                unsafe { ACTIVE_WINDOW = 2; VGA_ROW = 0; VGA_COLUMN = 0; }
-                rounded_panel(20,30,280,142,1,4);
-                rounded_panel(20,30,280,19,3,4);
-                vga_write("TERMINAL",4,4,11);
-                window_close_button(283,33);
-                vga_write("RUST-OS SHELL",9,5,11);
-                console_write("RUST-OS> ");
+                unsafe { ACTIVE_WINDOW = 2; VGA_ROW = 0; VGA_COLUMN = 0; WINDOW_X=20; WINDOW_Y=30; }
+                render_active_window();
             }
             if unsafe { ACTIVE_WINDOW != 2 } && b != 27 { continue; }
             match b {
-                27 => { desktop_initialize(); unsafe { VGA_ROW = 0; VGA_COLUMN = 0; } console_write("RUST-OS> "); }
+                27 => { desktop_initialize(); unsafe { VGA_ROW = 0; VGA_COLUMN = 0; } }
                 10 => {
                     console_write("\n");
                     if &line[..len] == b"help" { console_write("Commands: help, about, version, ticks, pci, clear, layout, apps, ls, mkdir, touch, write, cat, rm, fault\n"); }
