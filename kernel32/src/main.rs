@@ -162,6 +162,7 @@ fn pci_discover()->u32 {
             }
         }
     }}
+    if storage==0 { log_warn("No PCI mass-storage controller detected"); }
     serial_write("PCI storage controllers found: ");
     let mut s=storage; let mut sd=[0u8;10]; let mut sl=0;
     if s==0 {sd[0]=b'0';sl=1;}
@@ -559,7 +560,8 @@ pub extern "C" fn rust_interrupt_dispatch(frame: *const InterruptFrame) {
                 serial_hex(cr2);
             }
             serial_write("\nSystem halted.\n");
-            vga_write("CPU EXCEPTION - SYSTEM HALTED", 24, 2, 0x4F);
+            vga_write(if exception.vector == 14 { "PAGE FAULT - SYSTEM HALTED" } else { "CPU EXCEPTION - SYSTEM HALTED" }, 24, 2, 0x4F);
+            vga_write("Register dump available on serial COM1", 23, 2, 0x4F);
             halt();
         }
     }
@@ -736,8 +738,12 @@ pub unsafe extern "C" fn memset(destination: *mut core::ffi::c_void, value: i32,
 pub extern "C" fn rust_eh_personality() {}
 
 #[panic_handler]
-fn panic(_info: &PanicInfo<'_>) -> ! {
+fn panic(info: &PanicInfo<'_>) -> ! {
+    log_error("RUST-OS 32-bit kernel panic");
     serial_write("\nRUST-OS 32-bit kernel panic.\n");
-    vga_write("KERNEL PANIC - system halted", 24, 2, 0x4F);
+    vga_clear();
+    vga_write("RUST-OS KERNEL PANIC", 1, 2, 0x4F);
+    vga_write("System halted. Details are on serial COM1.", 3, 2, 0x4F);
+    if let Some(location) = info.location() { vga_write(location.file(), 5, 2, 0x4F); }
     halt()
 }
