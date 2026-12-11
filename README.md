@@ -35,8 +35,9 @@ files). Failed or still-running builds do not have downloadable artifacts.
 
 ## Current implementation status
 
-Phase 1 of the x86_64 kernel foundation is complete. The 64-bit release build,
-BIOS/UEFI ISO assembly, and QEMU BIOS boot/shell test pass in GitHub Actions.
+Phase 1 of the x86_64 kernel foundation is complete. Phase 2 is in progress
+on both architecture tracks. Each push rebuilds the relevant kernel and ISO in
+GitHub Actions; the downloadable artifacts are tied to the exact commit SHA.
 
 - Freestanding x86_64 and i686 Rust kernel crates.
 - x86_64 kernel with VGA text console, IRQ-fed PS/2 keyboard queue, and an
@@ -45,15 +46,19 @@ BIOS/UEFI ISO assembly, and QEMU BIOS boot/shell test pass in GitHub Actions.
 - Rust x86_64 physical page bitmap allocator for the first identity-mapped
   GiB; low firmware memory and the kernel image are reserved.
 - Kernel-owned x86_64 GDT/TSS, IDT exception path, legacy PIC, and 100 Hz PIT.
-- Page-backed Rust global allocator (one 4 KiB page per allocation) with a
-  boot-time allocation/deallocation smoke test.
+- x86_64 Rust global allocator with contiguous multi-page allocation and
+  ownership tracking; a sub-page slab allocator is still pending.
+- Rust PCI configuration-space enumeration on both x86_64 and i686; the i686
+  shell includes a `pci` inventory command.
+- x86_64 PS/2 keyboard supports Shift and Caps Lock; both kernels filter E0
+  extended scancode sequences.
 - Serial panic diagnostics and a VGA panic banner.
 - Custom legacy BIOS two-stage loader for x86_64: disk reads, protected-mode
   and long-mode transition, identity page tables, ELF segment loading, and
   kernel entry handoff.
-- CI builds a BIOS/UEFI ISO and boots the BIOS ISO under QEMU, checking E820
-  memory initialization, heap smoke test, GDT/TSS and interrupt setup, timer
-  progress, and interactive shell readiness.
+- CI rebuilds the BIOS/UEFI ISO from the current commit and boots it under QEMU.
+  The 64-bit and 32-bit workflows exercise their own kernel startup, interrupt,
+  keyboard and PCI diagnostics. Complete build bundles include SHA-256 sums.
 - Rust UEFI applications for x86_64 and IA32. They currently show a boot screen;
   UEFI kernel handoff is not yet implemented.
 
