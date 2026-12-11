@@ -105,7 +105,7 @@ jobs:
           s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
           s.connect(monitor)
           time.sleep(0.2)
-          for key in ["h", "e", "l", "p", "ret", "l", "a", "y", "o", "u", "t", "spc", "d", "e", "ret", "l", "a", "y", "o", "u", "t", "ret"]:
+          for key in ["h", "e", "l", "p", "ret", "l", "a", "y", "o", "u", "t", "spc", "d", "e", "ret", "l", "a", "z", "o", "u", "t", "ret"]:
               s.sendall(("sendkey " + key + chr(10)).encode())
               time.sleep(0.15)
           time.sleep(0.5)
