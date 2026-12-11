@@ -92,15 +92,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          rm -f dist/qemu-monitor.sock
+          rm -f /tmp/rust-os-i686-qemu-monitor.sock
           set +e
-          timeout 35s qemu-system-i386 -machine pc -m 128M -cdrom dist/rust-os-i686.iso -boot d -display none -serial file:dist/qemu-i686-serial.log -monitor unix:dist/qemu-monitor.sock,server,nowait -no-reboot -no-shutdown &
+          timeout 35s qemu-system-i386 -machine pc -m 128M -cdrom dist/rust-os-i686.iso -boot d -display none -serial file:dist/qemu-i686-serial.log -monitor unix:/tmp/rust-os-i686-qemu-monitor.sock,server=on,wait=off -no-reboot -no-shutdown &
           qemu_pid=$!
           set -e
           python3 - <<'PY'
           import os, socket, time
           serial = "dist/qemu-i686-serial.log"
-          monitor = "dist/qemu-monitor.sock"
+          monitor = "/tmp/rust-os-i686-qemu-monitor.sock"
           deadline = time.time() + 25
           while time.time() < deadline:
               try:
