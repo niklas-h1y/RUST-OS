@@ -31,9 +31,7 @@ static mut FS_READ_BUFFER: [u8; rust_os_vfs::MAX_FILE_SIZE] = [0; rust_os_vfs::M
 
 fn banner() {
     console::initialize();
-    console::write_line("RUST-OS graphical desktop is running.");
-    console::write_line("Kernel console ready. Type 'help'.");
-    console::write_line("");
+    serial::write_str("RUST-OS graphical desktop is running. Kernel console ready.\n");
 }
 
 fn prompt() {
@@ -183,6 +181,7 @@ fn shell()->! {
     loop {
         desktop::poll_mouse();
         if let Some(byte)=keyboard::read_char() {
+            desktop::handle_key(byte);
             match byte {
                 b'\n'=>{
                     console::write_byte(b'\n');
