@@ -12,8 +12,8 @@ intended product design only.
 | --- | --- | --- |
 | BIOS boot and interactive kernel shell | Validated in QEMU CI | Validated in QEMU CI |
 | CPU exceptions and timer/keyboard IRQs | Implemented | Implemented |
-| Physical memory allocator | Page allocator; multi-page allocation and ownership checks | Separate 32-bit memory path; hardening remains |
-| Global heap allocator | Multi-page requests; sub-page reuse and IRQ safety remain | Further allocator work remains |
+| Physical memory allocator | Multi-page allocation, ownership checks and stress tests | Independent i686 allocator with multi-page allocation, ownership checks and stress tests |
+| Global heap allocator | Reclaiming slab allocator, multi-page requests and local-IRQ-safe locking | Reclaiming slab allocator, contiguous page runs and local-IRQ-safe locking |
 | Keyboard input tests | QEMU-injected shell command validated | QEMU-injected shell commands validated |
 | PCI discovery | Implemented | Implemented |
 | Storage/filesystem | Not started | Not started |
@@ -63,13 +63,13 @@ runtime tests pass.
 ## Phase 2 — Memory, input and hardware hardening — IN PROGRESS
 
 ### Memory and allocator
-- [ ] Add a reclaiming sub-page allocator (slab/free-list) so small allocations do not consume whole 4 KiB pages.
+- [x] Add reclaiming sub-page slab allocators on both architectures so small allocations can reuse slots and empty slabs return pages.
 - [x] Add contiguous multi-page physical allocations and heap requests larger than one page (x86_64).
-- [ ] Validate equivalent multi-page allocation and free behavior on i686.
-- [x] Track allocator-owned pages and reject invalid/repeated frees (x86_64).
-- [x] Add x86_64 local-IRQ-safe spin-lock synchronization for the physical-page and heap allocators; i686 currently has no global heap allocator.
-- [ ] Add general kernel virtual-memory mappings and page-table ownership.
-- [ ] Add allocator stress tests for alignment, exhaustion, reuse and invalid frees on each architecture.
+- [x] Validate equivalent multi-page allocation and free behavior on i686.
+- [x] Track allocator-owned physical allocations and reject invalid/repeated/partial frees on both architectures.
+- [x] Add local-IRQ-safe spin-lock synchronization for the physical-page and heap allocators on both architectures.
+- [x] Add kernel virtual-memory mappings, owned-frame tracking and page-table reclamation on both architectures.
+- [x] Add allocator stress tests for alignment, exhaustion, reuse and invalid frees on each architecture.
 
 ### Input and diagnostics
 - [x] Validate automated QEMU keyboard-scancode injection for both x86_64 and i686.
@@ -77,7 +77,7 @@ runtime tests pass.
 - [x] Add Caps Lock translation and safely discard unsupported E0 extended-key sequences.
 - [ ] Add selectable keyboard layouts and broader extended-key support.
 - [x] Emit saved CPU registers on fatal x86_64 exceptions; include CR2 for page faults.
-- [ ] Validate the equivalent saved-register dump on i686.
+- [ ] Validate the i686 saved-register and CR2 exception dump with a deliberate fault-injection test.
 - [ ] Add structured log levels and a richer panic screen.
 
 ### Hardware and persistence
@@ -87,16 +87,17 @@ runtime tests pass.
 - [ ] Add persistent configuration storage and validation.
 
 ### Current implementation notes
-The x86_64 physical allocator manages page frames below 1 GiB, matching the BIOS
-identity map. It supports contiguous page runs and records allocator ownership;
-the global allocator accepts requests larger than one page. Small allocations
-still consume a whole page. The x86_64 allocator spin locks now disable local
-interrupts while held and restore the caller's prior interrupt state; multi-core
-stress testing and sub-page reuse remain future work. The i686 kernel has its own independent PCI and keyboard implementation; it
-now explicitly configures PS/2 controller IRQ1 and enables keyboard scanning.
-Its memory-management work must be tracked and tested separately. The i686
-exception register dump is implemented and builds, but still needs a deliberate
-fault-injection test. UEFI bootloader-to-kernel handoff is not yet complete.
+The x86_64 and i686 kernels each have independent physical-page allocators,
+reclaiming slab-based global allocators, contiguous multi-page allocation,
+allocation-boundary ownership tracking, and local-IRQ-safe allocator locks.
+Both VM implementations support page mapping, owned-frame release, and
+reclamation of empty dynamic page tables. The i686 BIOS entry now establishes
+the Rust ABI's required stack alignment, and its paging structures are
+explicitly 4 KiB aligned. QEMU CI validates the i686 VM stress test, PIT,
+keyboard input, PCI enumeration and interactive shell. The i686 exception
+register dump (including CR2 on page faults) is implemented, but still needs
+a deliberate fault-injection test. UEFI bootloader-to-kernel handoff is not
+yet complete.
 
 ## Phase 3 — Native user environment — NOT STARTED
 
