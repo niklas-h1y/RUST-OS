@@ -186,7 +186,10 @@ impl FileSystem {
         path: &str,
         ordinal: usize,
         name_output: &mut [u8; MAX_NAME],
-    ) -> Result<Option<(usize, NodeKind, u16)>, FsError> {
+        name_len_output: &mut usize,
+        kind_output: &mut NodeKind,
+        size_output: &mut u16,
+    ) -> Result<bool, FsError> {
         self.ensure_ready()?;
         let path = Self::validate_path(path)?;
         let parent_index = self.find(path).ok_or(FsError::NotFound)?;
@@ -205,14 +208,17 @@ impl FileSystem {
                             name_output[byte_index] = name[byte_index];
                             byte_index += 1;
                         }
-                        return Ok(Some((name.len(), node.kind, node.data_len)));
+                        *name_len_output = name.len();
+                        *kind_output = node.kind;
+                        *size_output = node.data_len;
+                        return Ok(true);
                     }
                     count += 1;
                 }
             }
             index += 1;
         }
-        Ok(None)
+        Ok(false)
     }
     pub fn exists(&self, path: &str) -> bool {
         Self::validate_path(path).ok().and_then(|p| self.find(p)).is_some()
@@ -260,9 +266,12 @@ pub fn list_entry(
     path: &str,
     ordinal: usize,
     name_output: &mut [u8; MAX_NAME],
-) -> Result<Option<(usize, NodeKind, u16)>, FsError> {
+    name_len_output: &mut usize,
+    kind_output: &mut NodeKind,
+    size_output: &mut u16,
+) -> Result<bool, FsError> {
     let _guard = Guard::acquire();
-    unsafe { (&*core::ptr::addr_of!(FILE_SYSTEM)).list_entry(path, ordinal, name_output) }
+    unsafe { (&*core::ptr::addr_of!(FILE_SYSTEM)).list_entry(path, ordinal, name_output, name_len_output, kind_output, size_output) }
 }
 pub fn exists(path: &str) -> bool {
     let _guard = Guard::acquire();
@@ -323,10 +332,13 @@ mod tests {
         fs.mkdir("/Programs/paint").unwrap();
         fs.write_file("/Programs/paint/manifest", b"native").unwrap();
         let mut name = [0u8; MAX_NAME];
-        let item = fs.list_entry("/Programs", 0, &mut name).unwrap().unwrap();
-        assert_eq!(&name[..item.0], b"paint");
-        assert_eq!(item.1, NodeKind::Directory);
-        assert_eq!(fs.list_entry("/Programs", 1, &mut name).unwrap(), None);
+        let mut name_len = 0usize;
+        let mut kind = NodeKind::File;
+        let mut size = 0u16;
+        assert!(fs.list_entry("/Programs", 0, &mut name, &mut name_len, &mut kind, &mut size).unwrap());
+        assert_eq!(&name[..name_len], b"paint");
+        assert_eq!(kind, NodeKind::Directory);
+        assert!(!fs.list_entry("/Programs", 1, &mut name, &mut name_len, &mut kind, &mut size).unwrap());
     }
     #[test]
     fn enforces_file_size_and_output_capacity() {
