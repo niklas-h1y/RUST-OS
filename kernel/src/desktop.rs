@@ -130,9 +130,10 @@ fn click(x:usize,y:usize){
   if let Some(app)=selected{open(app);}return;
  }
  let(wx,wy,maximized)=unsafe{(WINDOW_X,WINDOW_Y,MAXIMIZED)};
- if (wx+WINDOW_W-21..wx+WINDOW_W-7).contains(&x)&&(wy+4..wy+20).contains(&y){desktop();return;}
- if (wx+WINDOW_W-37..wx+WINDOW_W-23).contains(&x)&&(wy+4..wy+20).contains(&y){unsafe{MAXIMIZED=!maximized;WINDOW_X=if maximized{20}else{4};WINDOW_Y=if maximized{30}else{20};}draw_window();return;}
- if (wx+WINDOW_W-53..wx+WINDOW_W-39).contains(&x)&&(wy+4..wy+20).contains(&y){desktop();return;}
+ let w=if maximized{312}else{WINDOW_W};
+ if (wx+w-21..wx+w-7).contains(&x)&&(wy+4..wy+20).contains(&y){desktop();return;}
+ if (wx+w-37..wx+w-23).contains(&x)&&(wy+4..wy+20).contains(&y){unsafe{MAXIMIZED=!maximized;WINDOW_X=if maximized{20}else{4};WINDOW_Y=if maximized{30}else{20};}draw_window();return;}
+ if (wx+w-53..wx+w-39).contains(&x)&&(wy+4..wy+20).contains(&y){desktop();return;}
  if !maximized&&(wx..wx+WINDOW_W).contains(&x)&&(wy..wy+25).contains(&y){
   let now=crate::interrupts::ticks();
   let twice=unsafe{LAST_TITLE_POS==(x,y)&&now.wrapping_sub(LAST_TITLE_CLICK)<=35};
