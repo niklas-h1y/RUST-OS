@@ -71,7 +71,7 @@ pub unsafe fn initialize(boot_info_ptr: *const BootInfo) -> Result<(), MemoryErr
     }
 
     // Reserve firmware/low memory and every page occupied by the kernel image.
-    let kernel_end = unsafe { core::ptr::addr_of!(__kernel_end) as u64 };
+    let kernel_end = core::ptr::addr_of!(__kernel_end) as u64;
     let reserved_end = kernel_end.max(0x10_0000).min(MAX_PHYSICAL_ADDRESS);
     let reserved_pages = ((reserved_end + PAGE_SIZE - 1) / PAGE_SIZE) as usize;
     for page in 0..reserved_pages {
