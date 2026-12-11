@@ -31,7 +31,8 @@ struct MemoryMapEntry {
 
 static mut PAGE_BITMAP: [u8; BITMAP_BYTES] = [0xff; BITMAP_BYTES];
 static mut ALLOCATED_BITMAP: [u8; BITMAP_BYTES] = [0; BITMAP_BYTES];
-static mut ALLOCATION_LENGTHS: [u32; PAGE_COUNT] = [0; PAGE_COUNT];
+static mut ALLOCATION_HEAD_BITMAP: [u8; BITMAP_BYTES] = [0; BITMAP_BYTES];
+static mut ALLOCATION_TAIL_BITMAP: [u8; BITMAP_BYTES] = [0; BITMAP_BYTES];
 static mut FREE_PAGES: usize = 0;
 static mut NEXT_FIT_PAGE: usize = 0;
 static mut INITIALIZED: bool = false;
@@ -75,7 +76,8 @@ pub unsafe fn initialize(boot_info_address: u32) -> Result<(), &'static str> {
     unsafe {
         core::ptr::write_bytes(core::ptr::addr_of_mut!(PAGE_BITMAP) as *mut u8, 0xff, BITMAP_BYTES);
         core::ptr::write_bytes(core::ptr::addr_of_mut!(ALLOCATED_BITMAP) as *mut u8, 0, BITMAP_BYTES);
-        core::ptr::write_bytes(core::ptr::addr_of_mut!(ALLOCATION_LENGTHS) as *mut u32, 0, PAGE_COUNT);
+        core::ptr::write_bytes(core::ptr::addr_of_mut!(ALLOCATION_HEAD_BITMAP) as *mut u8, 0, BITMAP_BYTES);
+        core::ptr::write_bytes(core::ptr::addr_of_mut!(ALLOCATION_TAIL_BITMAP) as *mut u8, 0, BITMAP_BYTES);
         FREE_PAGES = 0;
         NEXT_FIT_PAGE = 0;
     }
@@ -134,6 +136,16 @@ unsafe fn set_allocated(page: usize, value: bool) {
     unsafe { slot.write(if value { old | mask } else { old & !mask }); }
 }
 
+unsafe fn set_marker(bitmap: *mut u8, page: usize, value: bool) {
+    let slot = unsafe { bitmap.add(page / 8) };
+    let mask = 1u8 << (page % 8);
+    let old = unsafe { slot.read() };
+    unsafe { slot.write(if value { old | mask } else { old & !mask }); }
+}
+unsafe fn has_marker(bitmap: *const u8, page: usize) -> bool {
+    unsafe { bitmap.add(page / 8).read() & (1 << (page % 8)) != 0 }
+}
+
 pub fn allocate_pages(count: usize) -> Option<u32> {
     if count == 0 || count > PAGE_COUNT || !unsafe { INITIALIZED } { return None; }
     let _guard = Guard::acquire();
@@ -151,7 +163,8 @@ pub fn allocate_pages(count: usize) -> Option<u32> {
                         unsafe { mark_used(p); set_allocated(p, true); }
                     }
                     unsafe {
-                        (core::ptr::addr_of_mut!(ALLOCATION_LENGTHS) as *mut u32).add(run_start).write(count as u32);
+                        set_marker(core::ptr::addr_of_mut!(ALLOCATION_HEAD_BITMAP) as *mut u8, run_start, true);
+                        set_marker(core::ptr::addr_of_mut!(ALLOCATION_TAIL_BITMAP) as *mut u8, run_start + count - 1, true);
                         NEXT_FIT_PAGE = run_start + count;
                         if NEXT_FIT_PAGE >= PAGE_COUNT { NEXT_FIT_PAGE = 0; }
                     }
@@ -170,12 +183,14 @@ pub fn free_pages(address: u32, count: usize) -> bool {
     let Some(end) = first.checked_add(count) else { return false; };
     if end > PAGE_COUNT { return false; }
     let _guard = Guard::acquire();
-    let lengths = core::ptr::addr_of!(ALLOCATION_LENGTHS) as *const u32;
-    if unsafe { lengths.add(first).read() } != count as u32 { return false; }
+    let heads = core::ptr::addr_of!(ALLOCATION_HEAD_BITMAP) as *const u8;
+    let tails = core::ptr::addr_of!(ALLOCATION_TAIL_BITMAP) as *const u8;
+    if !unsafe { has_marker(heads, first) && has_marker(tails, end - 1) } { return false; }
     for page in first..end { if !unsafe { is_allocated(page) } { return false; } }
     for page in first..end { unsafe { set_allocated(page, false); mark_free(page); } }
     unsafe {
-        (core::ptr::addr_of_mut!(ALLOCATION_LENGTHS) as *mut u32).add(first).write(0);
+        set_marker(core::ptr::addr_of_mut!(ALLOCATION_HEAD_BITMAP) as *mut u8, first, false);
+        set_marker(core::ptr::addr_of_mut!(ALLOCATION_TAIL_BITMAP) as *mut u8, end - 1, false);
         if first < NEXT_FIT_PAGE { NEXT_FIT_PAGE = first; }
     }
     true
