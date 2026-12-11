@@ -94,7 +94,7 @@ fn shell() -> ! {
                     if length > 0 {
                         length -= 1;
                         line[length] = 0;
-                        console::write_str(\x08 \x08");
+                        console::write_str("\x08 \x08");
                     }
                 }
                 0x20..=0x7e if length < LINE_CAPACITY => {
