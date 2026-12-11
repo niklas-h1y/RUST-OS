@@ -75,7 +75,8 @@ runtime tests pass.
 - [x] Validate automated QEMU keyboard-scancode injection for both x86_64 and i686.
 - [x] Add Caps Lock translation and safely discard unsupported E0 extended-key sequences.
 - [ ] Add selectable keyboard layouts and broader extended-key support.
-- [x] Emit saved CPU registers on fatal exceptions in x86_64 and i686; include CR2 for x86_64 page faults.\n- [ ] Add structured log levels and a richer panic screen.
+- [x] Emit saved CPU registers on fatal x86_64 exceptions; include CR2 for page faults.
+- [ ] Validate the equivalent saved-register dump on i686.- [ ] Add structured log levels and a richer panic screen.
 
 ### Hardware and persistence
 - [x] Enumerate PCI buses and multifunction devices in both kernels; expose i686 inventory in the shell.
