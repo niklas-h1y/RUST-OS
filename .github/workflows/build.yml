@@ -73,8 +73,10 @@ jobs:
           mkdir -p dist/artifacts
           cp dist/rust-os-x86_64.iso dist/artifacts/
           cp target/x86_64-unknown-none/release/rust-os-kernel dist/artifacts/kernel-x86_64.elf
+          EFI_BIN="$(find target/x86_64-unknown-uefi/release -maxdepth 1 -type f -iname 'BOOTX64.efi' -print -quit)"
+          test -n "$EFI_BIN"
           cp "$EFI_BIN" dist/artifacts/BOOTX64.EFI
-          printf '%s\\n' "RUST-OS x86_64 build" "Commit: $GITHUB_SHA" "Boot: BIOS and UEFI ISO" "Kernel: ELF64 x86_64" "Note: BIOS stage currently displays the boot status screen; kernel handoff is not yet implemented." > dist/artifacts/BUILD-INFO.txt
+          printf '%s\n' "RUST-OS x86_64 build" "Commit: $GITHUB_SHA" "Boot: BIOS and UEFI ISO" "Kernel: ELF64 x86_64" "Note: BIOS stage currently displays the boot status screen; kernel handoff is not yet implemented." > dist/artifacts/BUILD-INFO.txt
           (cd dist/artifacts && sha256sum rust-os-x86_64.iso kernel-x86_64.elf BOOTX64.EFI BUILD-INFO.txt > SHA256SUMS)
       - name: Upload BIOS and UEFI ISO
         uses: actions/upload-artifact@v4
