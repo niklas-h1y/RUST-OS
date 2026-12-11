@@ -92,7 +92,8 @@ jobs:
           path: dist/rust-os-i686.iso
           if-no-files-found: error
           retention-days: 14
-      - name: Test 32-bit BIOS boot, timer and keyboard shell in QEMU
+      # Require the high-resolution i686 framebuffer path, not only a successful kernel prompt.
+      - name: Test 32-bit BIOS boot, VBE framebuffer, timer and keyboard shell in QEMU
         shell: bash
         run: |
           set -euo pipefail
