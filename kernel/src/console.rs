@@ -104,6 +104,7 @@ fn scroll(){
  unsafe{ROW=TEXT_ROWS-1;}
 }
 pub fn write_byte(byte:u8){
+ if !crate::desktop::terminal_visible(){return;}
  unsafe{match byte{b'\n'=>{COLUMN=0;ROW+=1;},b'\r'=>COLUMN=0,b'\t'=>{let next=(COLUMN+4)&!3;while COLUMN<next{write_byte(b' ');}},8=>{if COLUMN>0{COLUMN-=1;fill_rect(TEXT_X+COLUMN*8,TEXT_Y+ROW*8,8,8,1);}},0x20..=0x7e=>{draw_glyph(TEXT_X+COLUMN*8,TEXT_Y+ROW*8,byte,COLOR);COLUMN+=1;if COLUMN>=TEXT_COLUMNS{COLUMN=0;ROW+=1;}},_=>{}}if ROW>=TEXT_ROWS{scroll();}}
 }
 pub fn write_str(text:&str){for byte in text.bytes(){write_byte(byte);}}
