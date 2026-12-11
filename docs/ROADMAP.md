@@ -23,6 +23,9 @@ kernel. The i686 kernel also remains a separate bring-up track.
 
 ## Milestone 0.2 — CPU and memory foundations
 
+- [x] Add i686 IDT gates and assembly exception/IRQ entry stubs (initial implementation; QEMU validation in CI).
+- [x] Remap the legacy PIC and configure a 100 Hz PIT timer on i686 (QEMU tick assertion in CI).
+- [ ] Add a PS/2 keyboard interrupt queue and interactive i686 shell.
 - [ ] Parse and validate the firmware/BIOS memory map.
 - [ ] Establish a kernel-owned physical page allocator.
 - [ ] Build and activate kernel virtual memory mappings.
@@ -44,6 +47,19 @@ kernel. The i686 kernel also remains a separate bring-up track.
 - [ ] Add process and thread scheduling.
 - [ ] Add a filesystem and init process.
 - [ ] Build a polished native graphical desktop.
+
+## Milestone 0.5 — Graphical desktop
+
+- [ ] Pass a framebuffer description from firmware/bootloader to the kernel.
+- [ ] Add a graphics-mode framebuffer driver and 2D drawing primitives.
+- [ ] Add bitmap/font rendering, a mouse cursor and pointer input.
+- [ ] Build a window manager and compositing desktop shell.
+- [ ] Create the home screen, taskbar, launcher and desktop icons.
+- [ ] Add a native app lifecycle and first-party desktop applications.
+
+The visual target is a clean, modern desktop with a wallpaper, centered taskbar,
+rounded application windows and a consistent icon system. The desktop is a
+planned product milestone, not something the current text-mode kernel provides.
 
 ## Engineering constraints
 
