@@ -9,6 +9,11 @@ fn main() -> Status {
         return Status::ABORTED;
     }
 
+    #[cfg(target_pointer_width = "64")]
+    let architecture = cstr16!("  [ OK ] 64-bit firmware environment\r\n");
+    #[cfg(target_pointer_width = "32")]
+    let architecture = cstr16!("  [ OK ] 32-bit firmware environment\r\n");
+
     let _ = uefi::system::with_stdout(|out| {
         let _ = out.clear();
         let _ = out.set_color(
@@ -26,22 +31,22 @@ fn main() -> Status {
             uefi::proto::console::text::Color::White,
             uefi::proto::console::text::Color::Black,
         );
-        let _ = out.output_string(cstr16!("  RUST-OS  /  CUSTOM UEFI BOOT MANAGER\r\n"));
-        let _ = out.output_string(cstr16!("  -----------------------------------\r\n\r\n"));
+        let _ = out.output_string(cstr16!("  RUST-OS  /  CUSTOM RUST UEFI BOOT MANAGER\r\n"));
+        let _ = out.output_string(cstr16!("  ----------------------------------------\r\n\r\n"));
         let _ = out.output_string(cstr16!("  [ OK ] UEFI firmware handoff\r\n"));
-        let _ = out.output_string(cstr16!("  [ OK ] 64-bit environment detected\r\n"));
+        let _ = out.output_string(architecture);
         let _ = out.output_string(cstr16!("  [ OK ] Boot interface initialized\r\n\r\n"));
         let _ = out.set_color(
             uefi::proto::console::text::Color::Yellow,
             uefi::proto::console::text::Color::Black,
         );
-        let _ = out.output_string(cstr16!("  [WAIT] Kernel loader is the next milestone.\r\n\r\n"));
+        let _ = out.output_string(cstr16!("  [WAIT] Kernel handoff is under development.\r\n\r\n"));
         let _ = out.set_color(
             uefi::proto::console::text::Color::LightGray,
             uefi::proto::console::text::Color::Black,
         );
         let _ = out.output_string(cstr16!("  Original Rust UEFI application.\r\n"));
-        let _ = out.output_string(cstr16!("  Reset the virtual machine to leave this screen.\r\n"));
+        let _ = out.output_string(cstr16!("  Reset the machine to leave this screen.\r\n"));
     });
 
     loop {
