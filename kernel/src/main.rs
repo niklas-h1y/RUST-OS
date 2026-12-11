@@ -9,6 +9,7 @@ mod keyboard;
 mod interrupts;
 mod heap;
 mod memory;
+mod vm;
 mod serial;
 mod pci;
 
@@ -160,6 +161,11 @@ pub extern "C" fn _start(boot_info_address:u64)->! {
         loop { unsafe { core::arch::asm!("cli; hlt", options(nomem, nostack)); } }
     }
     serial::write_str("Slab allocator alignment/exhaustion/reuse/invalid-free tests: OK\n");
+    if !unsafe { vm::run_stress_test() } {
+        serial::write_str("FATAL: x86_64 virtual-memory mapping test failed.\n");
+        loop { unsafe { core::arch::asm!("cli; hlt", options(nomem, nostack)); } }
+    }
+    serial::write_str("x86_64 page mapping, owned frames and page-table reclamation: OK\n");
     if let Some(run)=memory::allocate_pages(3) {
         if !memory::free_pages(run,3) || memory::free_pages(run,3) {
             serial::write_str("FATAL: physical page ownership test failed.\n");
