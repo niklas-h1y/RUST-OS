@@ -7,7 +7,9 @@
 use core::mem::size_of;
 
 pub const BOOT_INFO_MAGIC: u64 = 0x4942_534F_5453_5552; // "RUSTOSBI"
-pub const BOOT_INFO_VERSION: u32 = 1;
+pub const BOOT_INFO_VERSION: u32 = 2;
+pub const BOOT_INFO_V1_SIZE: usize = 40;
+pub const BOOT_INFO_V2_SIZE: usize = 72;
 pub const MAX_MEMORY_MAP_ENTRIES: usize = 64;
 pub const E820_ENTRY_SIZE: u32 = 24;
 pub const MAX_PHYSICAL_ADDRESS: u64 = 0x4000_0000; // BIOS bootstrap maps 1 GiB.
@@ -23,13 +25,20 @@ pub struct BootInfo {
     pub memory_map_entry_size: u32,
     pub boot_drive: u8,
     pub reserved: [u8; 7],
+    /// Linear framebuffer physical address (zero for legacy v1 handoffs).
+    pub framebuffer_address: u64,
+    pub framebuffer_pitch: u32,
+    pub framebuffer_width: u32,
+    pub framebuffer_height: u32,
+    pub framebuffer_bpp: u32,
+    pub framebuffer_reserved: u32,
 }
 
 impl BootInfo {
     pub const fn is_valid(&self) -> bool {
         self.magic == BOOT_INFO_MAGIC
-            && self.version == BOOT_INFO_VERSION
-            && self.size as usize >= size_of::<Self>()
+            && ((self.version == 1 && self.size as usize >= BOOT_INFO_V1_SIZE)
+                || (self.version == BOOT_INFO_VERSION && self.size as usize >= BOOT_INFO_V2_SIZE))
             && self.memory_map_entries <= MAX_MEMORY_MAP_ENTRIES as u32
             && self.memory_map_entry_size == E820_ENTRY_SIZE
             && (self.memory_map_entries == 0
@@ -37,6 +46,10 @@ impl BootInfo {
                     && self.memory_map_address < 0x10_0000
                     && self.memory_map_entries as u64
                         <= (0x10_0000 - self.memory_map_address) / E820_ENTRY_SIZE as u64))
+            && (self.version == 1 || (self.framebuffer_address != 0
+                && self.framebuffer_width != 0 && self.framebuffer_height != 0
+                && (self.framebuffer_bpp == 24 || self.framebuffer_bpp == 32)
+                && self.framebuffer_pitch >= self.framebuffer_width * (self.framebuffer_bpp / 8)))
     }
 }
 
@@ -73,7 +86,7 @@ mod tests {
 
     #[test]
     fn boot_info_layout_matches_bios_contract() {
-        assert_eq!(size_of::<BootInfo>(), 40);
+        assert_eq!(size_of::<BootInfo>(), BOOT_INFO_V2_SIZE);
         assert_eq!(size_of::<MemoryMapEntry>(), E820_ENTRY_SIZE as usize);
     }
 
@@ -88,8 +101,15 @@ mod tests {
             memory_map_entry_size: E820_ENTRY_SIZE,
             boot_drive: 0x80,
             reserved: [0; 7],
+            framebuffer_address: 0,
+            framebuffer_pitch: 0,
+            framebuffer_width: 0,
+            framebuffer_height: 0,
+            framebuffer_bpp: 0,
+            framebuffer_reserved: 0,
         };
         assert!(info.is_valid());
+        assert!(BootInfo { version: 1, size: BOOT_INFO_V1_SIZE as u32, ..info }.is_valid());
         assert!(!BootInfo { version: 2, ..info }.is_valid());
         assert!(!BootInfo { memory_map_entries: 65, ..info }.is_valid());
         assert!(!BootInfo { memory_map_address: 0xFF_FF0, memory_map_entries: 2, ..info }.is_valid());
