@@ -31,7 +31,9 @@ struct TaskStateSegment { reserved0:u32, rsp:[u64;3], reserved1:u64, ist:[u64;7]
 #[repr(C, align(16))]
 struct Stack([u8;4096]);
 static mut GDT:[u64;5]=[0;5];
-#[repr(C, align(16))]\nstruct TssStorage(TaskStateSegment);\nstatic mut TSS:TssStorage=TssStorage(TaskStateSegment { reserved0:0, rsp:[0;3], reserved1:0, ist:[0;7], reserved2:0, reserved3:0, iomap_base:104 });
+#[repr(C, align(16))]
+struct TssStorage(TaskStateSegment);
+static mut TSS:TssStorage=TssStorage(TaskStateSegment { reserved0:0, rsp:[0;3], reserved1:0, ist:[0;7], reserved2:0, reserved3:0, iomap_base:104 });
 static mut RING0_STACK:Stack=Stack([0;4096]);
 static mut DOUBLE_FAULT_STACK:Stack=Stack([0;4096]);
 #[repr(C)]
@@ -147,11 +149,13 @@ pub extern "C" fn rust_interrupt_dispatch(frame:*const InterruptFrame) {
         33 => { let code=unsafe{inb(0x60)}; crate::keyboard::handle_scancode(code); unsafe{outb(PIC1_CMD,0x20);} }
         _ => {
             let rip=unsafe{(*frame).rip};
-            crate::serial::write_str("\nFATAL: CPU exception vector ");
+            crate::serial::write_str("
+FATAL: CPU exception vector ");
             crate::serial::write_u32(vector as u32);
             crate::serial::write_str(" RIP=0x");
             crate::serial::write_hex_u64(rip);
-            crate::serial::write_str("\n");
+            crate::serial::write_str("
+");
             unsafe { core::arch::asm!("cli", options(nomem,nostack)); }
             loop { unsafe { core::arch::asm!("hlt", options(nomem,nostack)); } }
         }
@@ -161,12 +165,18 @@ pub extern "C" fn rust_interrupt_dispatch(frame:*const InterruptFrame) {
 core::arch::global_asm!(r#"
     .intel_syntax noprefix
     .macro ISR_NOERR n
-      .global isr_\n
-      isr_\n: push 0; push \n; jmp isr_common
+      .global isr_
+
+      isr_
+: push 0; push 
+; jmp isr_common
     .endm
     .macro ISR_ERR n
-      .global isr_\n
-      isr_\n: push \n; jmp isr_common
+      .global isr_
+
+      isr_
+: push 
+; jmp isr_common
     .endm
     ISR_NOERR 0
     ISR_NOERR 1
