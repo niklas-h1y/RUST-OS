@@ -83,8 +83,8 @@ fn shell() -> ! {
     loop {
         if let Some(byte) = keyboard::read_char() {
             match byte {
-                b'\\n' => {
-                    console::write_byte(b'\\n');
+                b'\n => {
+                    console::write_byte(b'\n);
                     execute(&line[..length]);
                     line = [0; LINE_CAPACITY];
                     length = 0;
@@ -94,7 +94,7 @@ fn shell() -> ! {
                     if length > 0 {
                         length -= 1;
                         line[length] = 0;
-                        console::write_str("\\x08 \\x08");
+                        console::write_str(\x08 \x08");
                     }
                 }
                 0x20..=0x7e if length < LINE_CAPACITY => {
@@ -114,16 +114,16 @@ fn shell() -> ! {
 #[no_mangle]
 pub extern "C" fn _start() -> ! {
     serial::initialize();
-    serial::write_str("\\nRUST-OS | kernel ");
+    serial::write_str("\nRUST-OS | kernel ");
     serial::write_str(VERSION);
-    serial::write_str("\\nKernel entry reached. Starting text shell.\\n");
+    serial::write_str("\nKernel entry reached. Starting text shell.\n");
     banner();
     shell()
 }
 
 #[panic_handler]
 fn panic(info: &PanicInfo<'_>) -> ! {
-    serial::write_str("\\n*** RUST-OS KERNEL PANIC ***\\n");
+    serial::write_str("\n*** RUST-OS KERNEL PANIC ***\n");
     console::set_color(0x4f);
     console::write_line("");
     console::write_line("*** KERNEL PANIC ***");
@@ -132,7 +132,7 @@ fn panic(info: &PanicInfo<'_>) -> ! {
         serial::write_str(location.file());
         serial::write_str(":");
         serial::write_u32(location.line());
-        serial::write_str("\\n");
+        serial::write_str("\n");
         console::write_str("Source: ");
         console::write_line(location.file());
     }
