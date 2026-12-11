@@ -56,23 +56,16 @@ fn filesystem_command(command: &str) -> bool {
             let mut kind = NodeKind::File;
             let mut size = 0u16;
             loop {
-                match rust_os_vfs::list_entry(path, ordinal, &mut name, &mut name_len, &mut kind, &mut size) {
-                    Ok(true) => {
-                        let entry_name = core::str::from_utf8(&name[..name_len]).unwrap_or("");
-                        console::write_str(if kind == NodeKind::Directory { "[DIR] " } else { "[FILE] " });
-                        console::write_line(entry_name);
-                        serial::write_str("FS entry: "); serial::write_str(entry_name); serial::write_str("\n");
-                        ordinal += 1;
-                    }
-                    Ok(false) => {
-                        serial::write_str("Filesystem ls: directory read complete.\n");
-                        console::write_line(path);
-                        break;
-                    }
-                    Err(_) => {
-                        console::write_line("Filesystem: cannot list that directory.");
-                        break;
-                    }
+                if rust_os_vfs::list_entry(path, ordinal, &mut name, &mut name_len, &mut kind, &mut size) {
+                    let entry_name = core::str::from_utf8(&name[..name_len]).unwrap_or("");
+                    console::write_str(if kind == NodeKind::Directory { "[DIR] " } else { "[FILE] " });
+                    console::write_line(entry_name);
+                    serial::write_str("FS entry: "); serial::write_str(entry_name); serial::write_str("\n");
+                    ordinal += 1;
+                } else {
+                    serial::write_str("Filesystem ls: directory read complete.\n");
+                    console::write_line(path);
+                    break;
                 }
             }
         }
