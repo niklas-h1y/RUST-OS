@@ -58,6 +58,7 @@ fn execute(line:&[u8]) {
             console::write_line("  ticks    Show timer interrupt count");
             console::write_line("  layout   Show keyboard layout");
             console::write_line("  layout us|de  Select US English or German layout");
+            console::write_line("  apps     Show the application directory layout");
         },
         "about"=>{
             console::write_line("RUST-OS is an original operating system written in Rust.");
@@ -65,6 +66,12 @@ fn execute(line:&[u8]) {
         },
         "version"=>{console::write_str("RUST-OS kernel ");console::write_line(VERSION);},
         "clear"=>console::clear(),
+        "apps"=>{
+            console::write_line("Application directories:");
+            console::write_line(rust_os_app_model::PROGRAMS_DIR);
+            console::write_line(rust_os_app_model::DESKTOP_DIR);
+            console::write_line(rust_os_app_model::DOWNLOADS_DIR);
+        },
         "layout"=>{console::write_str("Keyboard layout: ");console::write_line(keyboard::layout_name());},
         "layout us"=>{keyboard::set_layout(false);console::write_line("Keyboard layout set to US English.");},
         "layout de"=>{keyboard::set_layout(true);console::write_line("Keyboard layout set to German (ASCII transliteration).");},
