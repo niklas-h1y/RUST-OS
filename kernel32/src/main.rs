@@ -5,6 +5,9 @@
 use core::panic::PanicInfo;
 use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering};
 
+mod memory;
+mod vm;
+
 const COM1: u16 = 0x3F8;
 const VGA_BUFFER: *mut u16 = 0xB8000 as *mut u16;
 const VGA_WIDTH: usize = 80;
@@ -582,7 +585,7 @@ core::arch::global_asm!(
 );
 
 #[no_mangle]
-pub extern "C" fn _start() -> ! {
+pub extern "C" fn _start(boot_info_address: u32) -> ! {
     // Rust's i686 ABI requires SSE2. Enable OS support before any Rust code
     // can execute compiler-generated SSE instructions.
     unsafe {
@@ -610,6 +613,26 @@ pub extern "C" fn _start() -> ! {
     display("Independent i686 kernel entry reached.", 6, 0x0A);
     display("BIOS boot and protected-mode handoff: OK", 8, 0x0A);
     display("VGA text console: OK", 9, 0x0A);
+
+    if let Err(message) = unsafe { memory::initialize(boot_info_address) } {
+        serial_write("FATAL: ");
+        serial_write(message);
+        serial_write("\\n");
+        halt();
+    }
+    serial_write("BIOS E820 memory map accepted; i686 physical allocator online.\\n");
+    if !unsafe { memory::run_stress_tests() } {
+        serial_write("FATAL: i686 physical allocator stress tests failed.\\n");
+        halt();
+    }
+    serial_write("i686 physical allocator alignment/exhaustion/reuse/invalid-free tests: OK\\n");
+
+    unsafe { vm::initialize(); }
+    if !unsafe { vm::run_stress_test() } {
+        serial_write("FATAL: i686 virtual-memory mapping test failed.\\n");
+        halt();
+    }
+    serial_write("i686 paging, owned mapping and page-table reclamation: OK\\n");
 
     install_idt();
     serial_write("IDT exception gates: OK\n");
