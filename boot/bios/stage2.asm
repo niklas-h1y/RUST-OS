@@ -214,7 +214,7 @@ long_mode_start:
     dec r11
     jmp .load_segment
 .transfer:
-    mov rsp, 0x9F000
+    mov rsp, 0x9EFF8            ; SysV ABI entry alignment for Rust _start
     xor rbp, rbp
     mov edi, 0x5000
     jmp r12
