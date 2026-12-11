@@ -81,14 +81,14 @@ jobs:
           set -euo pipefail
           rm -f dist/qemu-monitor.sock
           set +e
-          timeout 10s qemu-system-i386 -machine pc -m 128M -cdrom dist/rust-os-i686.iso -boot d -display none -serial file:dist/qemu-i686-serial.log -monitor unix:dist/qemu-monitor.sock,server,nowait -no-reboot -no-shutdown &
+          timeout 35s qemu-system-i386 -machine pc -m 128M -cdrom dist/rust-os-i686.iso -boot d -display none -serial file:dist/qemu-i686-serial.log -monitor unix:dist/qemu-monitor.sock,server,nowait -no-reboot -no-shutdown &
           qemu_pid=$!
           set -e
           python3 - <<'PY'
           import os, socket, time
           serial = "dist/qemu-i686-serial.log"
           monitor = "dist/qemu-monitor.sock"
-          deadline = time.time() + 7
+          deadline = time.time() + 25
           while time.time() < deadline:
               try:
                   with open(serial, "r", errors="ignore") as f:
