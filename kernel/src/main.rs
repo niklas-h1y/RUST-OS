@@ -43,22 +43,33 @@ fn prompt() {
 }
 
 fn filesystem_command(command: &str) -> bool {
-    use rust_os_vfs::{FsError, NodeKind, MAX_FILE_SIZE};
+    use rust_os_vfs::{FsError, NodeKind, MAX_FILE_SIZE, MAX_NAME};
     let (verb, rest) = match command.split_once(' ') { Some(v) => v, None => (command, "") };
     match verb {
         "ls" => {
             let path = if rest.is_empty() { "/" } else { rest };
             serial::write_str("Filesystem ls: reading directory.\n");
-            match rust_os_vfs::list(path, |name, kind, _size| {
-                console::write_str(if kind == NodeKind::Directory { "[DIR] " } else { "[FILE] " });
-                console::write_line(name);
-                serial::write_str("FS entry: "); serial::write_str(name); serial::write_str("\n");
-            }) {
-                Ok(_) => {
-                    serial::write_str("Filesystem ls: directory read complete.\n");
-                    console::write_line(path);
+            let mut ordinal = 0usize;
+            let mut name = [0u8; MAX_NAME];
+            loop {
+                match rust_os_vfs::list_entry(path, ordinal, &mut name) {
+                    Ok(Some((len, kind, _size))) => {
+                        let entry_name = core::str::from_utf8(&name[..len]).unwrap_or("");
+                        console::write_str(if kind == NodeKind::Directory { "[DIR] " } else { "[FILE] " });
+                        console::write_line(entry_name);
+                        serial::write_str("FS entry: "); serial::write_str(entry_name); serial::write_str("\n");
+                        ordinal += 1;
+                    }
+                    Ok(None) => {
+                        serial::write_str("Filesystem ls: directory read complete.\n");
+                        console::write_line(path);
+                        break;
+                    }
+                    Err(_) => {
+                        console::write_line("Filesystem: cannot list that directory.");
+                        break;
+                    }
                 }
-                Err(_) => console::write_line("Filesystem: cannot list that directory."),
             }
         }
         "mkdir" if !rest.is_empty() => {
