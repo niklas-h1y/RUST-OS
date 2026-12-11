@@ -2,7 +2,7 @@ name: RUST-OS 32-bit build
 on:
   push:
     branches: [main]
-    paths: ["kernel32/**", "app-model/**", "boot-core/**", "bootloader/**", "boot/**", ".github/workflows/build-32bit.yml", "tools/**", "Cargo.toml", "rust-toolchain.toml", ".cargo/**"]
+    paths: ["kernel32/**", "app-model/**", "vfs/**", "boot-core/**", "bootloader/**", "boot/**", ".github/workflows/build-32bit.yml", "tools/**", "Cargo.toml", "rust-toolchain.toml", ".cargo/**"]
   pull_request:
     branches: [main]
     paths: ["kernel32/**", "boot-core/**", "bootloader/**", "boot/**", ".github/workflows/build-32bit.yml", "tools/**", "Cargo.toml", "rust-toolchain.toml", ".cargo/**"]
@@ -28,6 +28,8 @@ jobs:
         run: cargo test --target x86_64-unknown-linux-gnu -p rust-os-process-abi
       - name: Test shared application package model
         run: cargo test --target x86_64-unknown-linux-gnu -p rust-os-app-model
+      - name: Test shared RAM filesystem
+        run: cargo test --target x86_64-unknown-linux-gnu -p rust-os-vfs
       - name: Test boot image validation
         run: cargo test -p rust-os-boot-core --target x86_64-unknown-linux-gnu
       - name: Install ISO and boot tools
@@ -123,7 +125,7 @@ jobs:
           s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
           s.connect(monitor)
           time.sleep(0.2)
-          for key in ["h", "e", "l", "p", "ret", "a", "p", "p", "s", "ret", "p", "c", "i", "ret", "l", "a", "y", "o", "u", "t", "spc", "d", "e", "ret", "l", "a", "z", "o", "u", "t", "ret", "f", "a", "u", "l", "t", "ret"]:
+          for key in ["h", "e", "l", "p", "ret", "a", "p", "p", "s", "ret", "l", "s", "ret", "p", "c", "i", "ret", "l", "a", "y", "o", "u", "t", "spc", "d", "e", "ret", "l", "a", "z", "o", "u", "t", "ret", "f", "a", "u", "l", "t", "ret"]:
               s.sendall(("sendkey " + key + "\n").encode())
               time.sleep(0.15)
           time.sleep(0.5)
@@ -149,7 +151,8 @@ jobs:
           grep -F "[INFO] PCI storage controller detected" dist/qemu-i686-serial.log
           grep -F "PCI discovery complete; devices found:" dist/qemu-i686-serial.log
           grep -F "PCI devices detected:" dist/qemu-i686-serial.log
-          grep -F "Commands: help, about, version, ticks, pci, clear, layout, apps, fault" dist/qemu-i686-serial.log
+          grep -F "FS entry: Programs" dist/qemu-i686-serial.log
+          grep -F "Commands: help, about, version, ticks, pci, clear, layout, apps, ls, mkdir, touch, write, cat, rm, fault" dist/qemu-i686-serial.log
           grep -F "/Users/User/Desktop" dist/qemu-i686-serial.log
           grep -F "/Users/User/Downloads" dist/qemu-i686-serial.log
           grep -F "Keyboard layout set to German (ASCII transliteration)." dist/qemu-i686-serial.log
