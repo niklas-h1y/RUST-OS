@@ -107,6 +107,7 @@ pub fn initialize(info:&BootInfo){
    OFFSET_X=(FB_WIDTH-LOGICAL_WIDTH*SCALE)/2;OFFSET_Y=(FB_HEIGHT-LOGICAL_HEIGHT*SCALE)/2;
   }else{FB_BASE=0xA0000;FB_PITCH=320;FB_WIDTH=320;FB_HEIGHT=200;FB_BPP=8;SCALE=1;OFFSET_X=0;OFFSET_Y=0;}
   COLUMN=0;ROW=0;
+  for y in 0..FB_HEIGHT { for x in 0..FB_WIDTH { native_pixel(x,y,15); } }
  }
  crate::desktop::initialize();clear();set_color(8);
 }
