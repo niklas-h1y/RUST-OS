@@ -84,7 +84,8 @@ jobs:
             exit 1
           fi
           cat dist/qemu-serial.log
-          grep -F "Kernel entry reached. Starting text shell." dist/qemu-serial.log
+          grep -F "Kernel entry reached. Starting memory initialization." dist/qemu-serial.log
+          grep -F "BIOS E820 map accepted; physical allocator online." dist/qemu-serial.log
           grep -F "Interactive shell ready." dist/qemu-serial.log
       - name: Upload kernel ELF
         uses: actions/upload-artifact@v4
