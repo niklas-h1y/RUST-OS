@@ -3,14 +3,15 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 //! RUST-OS x86_64 kernel foundation and first interactive text shell.
-//! This entry expects a future bootloader to establish long mode, a stack,
-//! and a usable VGA-compatible text mode before transferring control.
+//! The BIOS entry passes a versioned boot-information pointer in RDI.
 
 mod console;
 mod keyboard;
+mod memory;
 mod serial;
 
 use core::panic::PanicInfo;
+use rust_os_boot_core::BootInfo;
 
 const VERSION: &str = "0.1.0";
 const LINE_CAPACITY: usize = 64;
@@ -26,7 +27,7 @@ fn banner() {
     console::set_color(0x0f);
     console::write_line("");
     console::write_line("RUST-OS kernel is alive.");
-    console::write_line("Legacy VGA text console + polling PS/2 keyboard.");
+    console::write_line("Rust-managed BIOS memory map and physical page allocator.");
     console::write_line("Type 'help' to see available commands.");
     console::write_line("");
 }
@@ -49,6 +50,7 @@ fn execute(line: &[u8]) {
             console::write_line("  version  Show kernel version");
             console::write_line("  clear    Clear the display");
             console::write_line("  info     Show current kernel features");
+            console::write_line("  memory   Show physical memory allocator status");
         }
         "about" => {
             console::write_line("RUST-OS is an original operating system written in Rust.");
@@ -64,8 +66,20 @@ fn execute(line: &[u8]) {
             console::write_line("Execution: freestanding, no_std, ring 0");
             console::write_line("Console: VGA text mode (80x25)");
             console::write_line("Input: polling PS/2 set-1 keyboard");
-            console::write_line("Memory manager: not implemented yet");
-            console::write_line("Processes: not implemented yet");
+            console::write_line("Boot info: versioned BIOS E820 handoff");
+            console::write_line("Memory: Rust physical page bitmap allocator");
+            console::write_line("Interrupts: not implemented yet");
+        }
+        "memory" => {
+            console::write_str("Managed physical pages: ");
+            console::write_u32(memory::total_managed_pages() as u32);
+            console::write_line("");
+            console::write_str("Free physical pages: ");
+            console::write_u32(memory::free_page_count() as u32);
+            console::write_line("");
+            console::write_str("Free memory (KiB): ");
+            console::write_u32((memory::free_page_count() * 4) as u32);
+            console::write_line("");
         }
         _ => {
             console::write_str("Unknown command: ");
@@ -106,18 +120,31 @@ fn shell() -> ! {
                 _ => {}
             }
         } else {
-            // Polling is temporary until the IDT and interrupt controller exist.
             core::hint::spin_loop();
         }
     }
 }
 
 #[no_mangle]
-pub extern "C" fn _start() -> ! {
+pub extern "C" fn _start(boot_info_address: u64) -> ! {
     serial::initialize();
     serial::write_str("\nRUST-OS | kernel ");
     serial::write_str(VERSION);
-    serial::write_str("\nKernel entry reached. Starting text shell.\n");
+    serial::write_str("\nKernel entry reached. Starting memory initialization.\n");
+
+    let boot_info = boot_info_address as *const BootInfo;
+    // SAFETY: the BIOS loader passes a fixed boot-info address in RDI and
+    // identity-maps the first GiB before jumping to this entry point.
+    match unsafe { memory::initialize(boot_info) } {
+        Ok(()) => serial::write_str("BIOS E820 map accepted; physical allocator online.\n"),
+        Err(_) => {
+            serial::write_str("FATAL: BIOS memory map missing or invalid.\n");
+            loop {
+                unsafe { core::arch::asm!("cli; hlt", options(nomem, nostack)); }
+            }
+        }
+    }
+
     banner();
     shell()
 }
@@ -138,7 +165,6 @@ fn panic(info: &PanicInfo<'_>) -> ! {
         console::write_line(location.file());
     }
     loop {
-        // SAFETY: panic handling runs in ring 0; halt avoids a busy loop.
         unsafe { core::arch::asm!("cli; hlt", options(nomem, nostack)); }
     }
 }
