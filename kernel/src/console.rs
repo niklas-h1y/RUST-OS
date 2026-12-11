@@ -118,6 +118,17 @@ pub fn initialize(info:&BootInfo){
   COLUMN=0;ROW=0;
   for y in 0..FB_HEIGHT { for x in 0..FB_WIDTH { native_pixel(x,y,15); } }
  }
+ if info.version>=2 {
+  crate::serial::write_str("Framebuffer active: ");
+  crate::serial::write_u32(info.framebuffer_width);
+  crate::serial::write_str("x");
+  crate::serial::write_u32(info.framebuffer_height);
+  crate::serial::write_str("x");
+  crate::serial::write_u32(info.framebuffer_bpp);
+  crate::serial::write_str("\n");
+ } else {
+  crate::serial::write_str("Framebuffer active: VGA mode 13h 320x200x8\n");
+ }
  crate::desktop::initialize();clear();set_color(8);
 }
 pub fn write_u32(mut value:u32){let mut buffer=[0u8;10];let mut cursor=buffer.len();if value==0{write_byte(b'0');return;}while value>0{cursor-=1;buffer[cursor]=b'0'+(value%10)as u8;value/=10;}for byte in &buffer[cursor..]{write_byte(*byte);}}
