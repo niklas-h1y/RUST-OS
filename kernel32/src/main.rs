@@ -16,9 +16,9 @@ mod vm;
 static GLOBAL_ALLOCATOR: heap::PageHeap = heap::PageHeap;
 
 const COM1: u16 = 0x3F8;
-const VGA_BUFFER: *mut u16 = 0xB8000 as *mut u16;
-const VGA_WIDTH: usize = 80;
-const VGA_HEIGHT: usize = 25;
+const FB: *mut u8 = 0xA0000 as *mut u8;
+const SCREEN_W: usize = 320;
+const SCREEN_H: usize = 200;
 const IDT_ENTRIES: usize = 256;
 const PIC1_COMMAND: u16 = 0x20;
 const PIC1_DATA: u16 = 0x21;
@@ -215,55 +215,82 @@ fn log_info(message: &str) { serial_write("[INFO] "); serial_write(message); ser
 fn log_warn(message: &str) { serial_write("[WARN] "); serial_write(message); serial_write("\n"); }
 fn log_error(message: &str) { serial_write("[ERROR] "); serial_write(message); serial_write("\n"); }
 
-fn vga_clear() {
-    // SAFETY: VGA text memory is available at this address on the BIOS display path.
-    unsafe {
-        for i in 0..(VGA_WIDTH * VGA_HEIGHT) {
-            core::ptr::write_volatile(VGA_BUFFER.add(i), 0x0F20);
+fn pixel(x: usize, y: usize, color: u8) {
+    if x < SCREEN_W && y < SCREEN_H {
+        // SAFETY: mode 13h exposes a 320x200 indexed-color framebuffer at A0000.
+        unsafe { core::ptr::write_volatile(FB.add(y * SCREEN_W + x), color); }
+    }
+}
+fn fill_rect(x: usize, y: usize, w: usize, h: usize, color: u8) {
+    for py in y..core::cmp::min(y + h, SCREEN_H) {
+        for px in x..core::cmp::min(x + w, SCREEN_W) { pixel(px, py, color); }
+    }
+}
+fn glyph(ch: u8, x: usize, y: usize, color: u8) {
+    // IBM-compatible BIOS 8x8 font at physical F000:FA6E.
+    let font = (0xFFA6Eu32 as *const u8).wrapping_add((ch as usize) * 8);
+    for row in 0..8 {
+        let bits = unsafe { core::ptr::read_volatile(font.add(row)) };
+        for col in 0..8 {
+            if bits & (0x80 >> col) != 0 { pixel(x + col, y + row, color); }
         }
     }
 }
-
 fn vga_write(text: &str, row: usize, column: usize, color: u8) {
-    let mut x = column;
-    let mut y = row;
-    for byte in text.bytes() {
-        if byte == b'\n' {
-            y += 1;
-            x = 0;
-            continue;
-        }
-        if y >= VGA_HEIGHT || x >= VGA_WIDTH { break; }
-        let cell = ((color as u16) << 8) | byte as u16;
-        // SAFETY: coordinates are checked against the VGA text dimensions.
-        unsafe { core::ptr::write_volatile(VGA_BUFFER.add(y * VGA_WIDTH + x), cell); }
-        x += 1;
+    let mut x = column * 8;
+    let mut y = row * 8;
+    for b in text.bytes() {
+        if b == b'\\n' { y += 8; x = column * 8; continue; }
+        if x + 8 > SCREEN_W || y + 8 > SCREEN_H { break; }
+        glyph(b, x, y, color);
+        x += 8;
     }
 }
-
+fn desktop_initialize() {
+    fill_rect(0, 0, 320, 200, 1);
+    fill_rect(0, 0, 320, 18, 9);
+    vga_write("RUST-OS", 1, 2, 15);
+    vga_write("32-BIT DESKTOP", 1, 19, 14);
+    // Three original desktop icon tiles.
+    for (x, label, color) in [(24usize, "FILES", 14u8), (112, "TERMINAL", 11), (216, "SETTINGS", 13)] {
+        fill_rect(x, 34, 64, 64, 8);
+        fill_rect(x + 3, 37, 58, 58, color);
+        fill_rect(x + 10, 45, 44, 34, 0);
+        vga_write(label, 13, x / 8, 15);
+    }
+    fill_rect(8, 116, 304, 70, 8);
+    fill_rect(10, 118, 300, 66, 0);
+    vga_write("SYSTEM CONSOLE", 15, 2, 11);
+    fill_rect(0, 192, 320, 8, 9);
+    vga_write("RUST-OS  |  DESKTOP", 24, 1, 15);
+    serial_write("Graphical desktop: VGA mode 13h, 320x200, 64x64 icon tiles.\\n");
+}
+fn vga_clear() {
+    desktop_initialize();
+    unsafe { VGA_ROW = 0; VGA_COLUMN = 0; }
+}
 fn display(text: &str, row: usize, color: u8) {
     vga_write(text, row, 2, color);
     serial_write(text);
-    serial_write("\n");
+    serial_write("\\n");
 }
-
-
 fn console_put(byte: u8) {
     unsafe {
         match byte {
             10 => { VGA_COLUMN = 0; VGA_ROW += 1; }
-            8 => { if VGA_COLUMN > 0 { VGA_COLUMN -= 1; core::ptr::write_volatile(VGA_BUFFER.add(VGA_ROW * VGA_WIDTH + VGA_COLUMN), 0x0720); } }
-            32..=126 => {
-                if VGA_COLUMN >= VGA_WIDTH { VGA_COLUMN = 0; VGA_ROW += 1; }
-                if VGA_ROW >= VGA_HEIGHT {
-                    for row in 1..VGA_HEIGHT { for col in 0..VGA_WIDTH {
-                        let v = core::ptr::read_volatile(VGA_BUFFER.add(row * VGA_WIDTH + col));
-                        core::ptr::write_volatile(VGA_BUFFER.add((row - 1) * VGA_WIDTH + col), v);
-                    }}
-                    for col in 0..VGA_WIDTH { core::ptr::write_volatile(VGA_BUFFER.add((VGA_HEIGHT - 1) * VGA_WIDTH + col), 0x0720); }
-                    VGA_ROW = VGA_HEIGHT - 1;
+            8 => {
+                if VGA_COLUMN > 0 {
+                    VGA_COLUMN -= 1;
+                    fill_rect(16 + VGA_COLUMN * 8, 126 + VGA_ROW * 8, 8, 8, 0);
                 }
-                core::ptr::write_volatile(VGA_BUFFER.add(VGA_ROW * VGA_WIDTH + VGA_COLUMN), 0x0700 | byte as u16);
+            }
+            32..=126 => {
+                if VGA_COLUMN >= 36 { VGA_COLUMN = 0; VGA_ROW += 1; }
+                if VGA_ROW >= 6 {
+                    fill_rect(16, 126, 288, 48, 0);
+                    VGA_ROW = 0;
+                }
+                glyph(byte, 16 + VGA_COLUMN * 8, 126 + VGA_ROW * 8, 7);
                 VGA_COLUMN += 1;
             }
             _ => {}
@@ -387,7 +414,7 @@ unsafe fn init_keyboard() {
 fn shell() -> ! {
     let mut line = [0u8; 64];
     let mut len = 0usize;
-    unsafe { VGA_ROW = 17; VGA_COLUMN = 2; }
+    unsafe { VGA_ROW = 0; VGA_COLUMN = 0; }
     console_write("PS/2 keyboard IRQ1: ready\nRUST-OS> ");
     loop {
         if let Some(b) = key_dequeue() {
@@ -416,7 +443,7 @@ fn shell() -> ! {
                         while n > 0 { d[k] = 48 + (n % 10) as u8; n /= 10; k += 1; }
                         while k > 0 { k -= 1; console_put(d[k]); }
                         console_write("\n");
-                    } else if &line[..len] == b"clear" { vga_clear(); unsafe { VGA_ROW = 1; VGA_COLUMN = 2; } }
+                    } else if &line[..len] == b"clear" { vga_clear(); }
                     else if &line[..len] == b"fault" {
                         console_write("TEST: triggering page fault at 0x30000000\n");
                         // SAFETY: this command intentionally writes to an unmapped address to validate #PF diagnostics.
@@ -671,12 +698,12 @@ pub extern "C" fn _start(boot_info_address: u32) -> ! {
     install_idt();
     serial_write("IDT exception gates: OK\n");
     vga_clear();
-    vga_write("RUST-OS | 32-BIT KERNEL", 1, 2, 0x0B);
-    vga_write("==============================================", 2, 2, 0x0B);
+    desktop_initialize();
+    vga_write("32-BIT KERNEL STARTUP", 3, 2, 15);
     display("RUST-OS 32-bit kernel 0.2.0", 4, 0x0F);
     display("Independent i686 kernel entry reached.", 6, 0x0A);
     display("BIOS boot and protected-mode handoff: OK", 8, 0x0A);
-    display("VGA text console: OK", 9, 0x0A);
+    display("VGA mode 13h desktop: OK", 9, 0x0A);
 
     if let Err(message) = unsafe { memory::initialize(boot_info_address) } {
         serial_write("FATAL: ");
