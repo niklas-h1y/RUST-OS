@@ -180,24 +180,24 @@ fn write_exception_register(name: &str, value: u64) {
     crate::serial::write_str(name);
     crate::serial::write_str("=0x");
     crate::serial::write_hex_u64(value);
-    crate::serial::write_str("\\n");
+    crate::serial::write_str("\n");
 }
 
 /// The assembly stub pushes registers in this order; the stack therefore
 /// presents them in reverse order at the start of InterruptFrame._regs.
 fn log_exception(frame: &InterruptFrame) {
-    crate::serial::write_str("\\n[FATAL] CPU exception vector ");
+    crate::serial::write_str("\n[FATAL] CPU exception vector ");
     crate::serial::write_u32(frame.vector as u32);
     crate::serial::write_str(" error=0x");
     crate::serial::write_hex_u64(frame.error);
-    crate::serial::write_str("\\n");
+    crate::serial::write_str("\n");
     crate::serial::write_str("  RIP=0x");
     crate::serial::write_hex_u64(frame.rip);
     crate::serial::write_str(" CS=0x");
     crate::serial::write_hex_u64(frame.cs);
     crate::serial::write_str(" RFLAGS=0x");
     crate::serial::write_hex_u64(frame.rflags);
-    crate::serial::write_str("\\n");
+    crate::serial::write_str("\n");
 
     let r = &frame._regs;
     write_exception_register("R15", r[0]);
