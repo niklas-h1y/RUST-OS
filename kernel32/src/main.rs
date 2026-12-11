@@ -141,6 +141,7 @@ fn pci_config(bus:u8,device:u8,function:u8,offset:u8)->u32 {
 }
 fn pci_discover()->u32 {
     let mut found=0u32;
+    let mut storage=0u32;
     for bus in 0..=u8::MAX { for device in 0..32u8 {
         let id=pci_config(bus,device,0,0);
         if id as u16==0xffff {continue;}
@@ -148,9 +149,24 @@ fn pci_discover()->u32 {
         let functions=if (header>>23)&1!=0 {8u8}else{1u8};
         for function in 0..functions {
             let value=if function==0{id}else{pci_config(bus,device,function,0)};
-            if value as u16!=0xffff {found+=1;}
+            if value as u16!=0xffff {
+                found+=1;
+                let class=pci_config(bus,device,function,0x08);
+                if (class>>24) as u8==0x01 {
+                    storage+=1;
+                    serial_write("PCI storage controller class/subclass/prog-if=0x");
+                    serial_hex((class>>8)&0x00ff_ffff);
+                    serial_write("\n");
+                }
+            }
         }
     }}
+    serial_write("PCI storage controllers found: ");
+    let mut s=storage; let mut sd=[0u8;10]; let mut sl=0;
+    if s==0 {sd[0]=b'0';sl=1;}
+    while s>0 {sd[sl]=b'0'+(s%10)as u8;s/=10;sl+=1;}
+    while sl>0 {sl-=1;serial_byte(sd[sl]);}
+    serial_write("\n");
     serial_write("PCI discovery complete; devices found: ");
     let mut n=found; let mut digits=[0u8;10]; let mut len=0;
     if n==0 {digits[0]=b'0';len=1;}
