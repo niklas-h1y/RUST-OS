@@ -13,3 +13,4 @@ bench = false
 
 [dependencies]
 rust-os-boot-core = { path = "../boot-core" }
+rust-os-process-abi = { path = "../process-abi" }
