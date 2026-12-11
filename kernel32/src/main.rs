@@ -465,8 +465,13 @@ fn mouse_cursor_poll() {
     }
 }
 fn vga_clear() {
-    desktop_initialize();
-    unsafe { VGA_ROW = 0; VGA_COLUMN = 0; }
+    if unsafe { ACTIVE_WINDOW == 2 } {
+        fill_rect(16, 126, 288, 48, 0);
+        unsafe { VGA_ROW = 0; VGA_COLUMN = 0; }
+    } else {
+        desktop_initialize();
+        unsafe { VGA_ROW = 0; VGA_COLUMN = 0; }
+    }
 }
 fn display(text: &str, _row: usize, _color: u8) {
     // Boot diagnostics stay on serial instead of being painted over the desktop.
