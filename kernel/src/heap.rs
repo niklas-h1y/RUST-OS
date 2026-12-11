@@ -56,6 +56,7 @@ fn align_up(value: usize, alignment: usize) -> usize {
 }
 
 unsafe fn remove_free_slab(class: usize, target: *mut Slab) {
+    unsafe {
     let mut link = core::ptr::addr_of_mut!(FREE_SLABS).cast::<*mut Slab>().add(class);
     while !(*link).is_null() {
         if *link == target {
@@ -65,15 +66,21 @@ unsafe fn remove_free_slab(class: usize, target: *mut Slab) {
         }
         link = core::ptr::addr_of_mut!((**link).next);
     }
+
+    }
 }
 
 unsafe fn push_free_slab(class: usize, slab: *mut Slab) {
+    unsafe {
     let head = core::ptr::addr_of_mut!(FREE_SLABS).cast::<*mut Slab>().add(class);
     (*slab).next = *head;
     *head = slab;
+
+    }
 }
 
 unsafe fn allocate_from_slab(slab: *mut Slab, class_size: usize) -> *mut u8 {
+    unsafe {
     let count = (*slab).slot_count as usize;
     for index in 0..count {
         let word = index / 64;
@@ -86,9 +93,12 @@ unsafe fn allocate_from_slab(slab: *mut Slab, class_size: usize) -> *mut u8 {
         }
     }
     null_mut()
+
+    }
 }
 
 unsafe fn allocate_slab_object(class: usize) -> *mut u8 {
+    unsafe {
     let class_size = CLASS_SIZES[class];
     let head = core::ptr::addr_of_mut!(FREE_SLABS).cast::<*mut Slab>().add(class);
     let mut slab = *head;
@@ -123,9 +133,12 @@ unsafe fn allocate_slab_object(class: usize) -> *mut u8 {
     let result = allocate_from_slab(slab, class_size);
     if (*slab).free_count == 0 { remove_free_slab(class, slab); }
     result
+
+    }
 }
 
 unsafe fn deallocate_slab_object(pointer: *mut u8) -> bool {
+    unsafe {
     let page = (pointer as usize & !(PAGE_SIZE as usize - 1)) as *mut Slab;
     if read(core::ptr::addr_of!((*page).magic)) != SLAB_MAGIC { return false; }
     let class = (*page).class_index as usize;
@@ -154,6 +167,8 @@ unsafe fn deallocate_slab_object(pointer: *mut u8) -> bool {
         push_free_slab(class, page);
     }
     true
+
+    }
 }
 
 unsafe impl GlobalAlloc for PageHeap {
@@ -161,7 +176,7 @@ unsafe impl GlobalAlloc for PageHeap {
         if layout.align() as u64 > PAGE_SIZE { return null_mut(); }
         let _guard = Guard::acquire();
         if let Some(class) = class_for(layout) {
-            return allocate_slab_object(class);
+            return unsafe { allocate_slab_object(class) };
         }
         let bytes = layout.size().max(1) as u64;
         let pages = ((bytes + PAGE_SIZE - 1) / PAGE_SIZE) as usize;
@@ -186,6 +201,7 @@ unsafe impl GlobalAlloc for PageHeap {
 /// The exhaustion list is stored in each live 2 KiB object, so the test itself
 /// does not need a secondary allocation buffer.
 pub unsafe fn run_stress_tests(allocator: &PageHeap) -> bool {
+    unsafe {
     let small = Layout::from_size_align(48, 16).unwrap();
     let before = memory::free_page_count();
     let a = allocator.alloc(small);
@@ -238,4 +254,6 @@ pub unsafe fn run_stress_tests(allocator: &PageHeap) -> bool {
     if reused.is_null() { return false; }
     allocator.dealloc(reused, small);
     memory::free_page_count() == before
+
+    }
 }
