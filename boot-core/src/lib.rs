@@ -101,11 +101,11 @@ mod tests {
             memory_map_entry_size: E820_ENTRY_SIZE,
             boot_drive: 0x80,
             reserved: [0; 7],
-            framebuffer_address: 0,
-            framebuffer_pitch: 0,
-            framebuffer_width: 0,
-            framebuffer_height: 0,
-            framebuffer_bpp: 0,
+            framebuffer_address: 0xE000_0000,
+            framebuffer_pitch: 3072,
+            framebuffer_width: 1024,
+            framebuffer_height: 768,
+            framebuffer_bpp: 24,
             framebuffer_reserved: 0,
         };
         assert!(info.is_valid());
