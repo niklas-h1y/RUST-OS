@@ -357,6 +357,7 @@ gdt_descriptor:
     dw gdt_end - gdt_start - 1
     dd gdt_start
 boot_drive db 0
+video_mode db 0
 chs_cylinder db 0
 chs_head db 0
 chs_sector db 0
