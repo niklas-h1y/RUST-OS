@@ -197,6 +197,8 @@ pub fn free_pages(address: u64, count: usize) -> bool {
     true
 }
 pub fn free_page(address: u64) -> bool { free_pages(address, 1) }
+pub fn lock_is_held() -> bool { LOCK.load(Ordering::Relaxed) }
+
 pub fn free_page_count() -> usize {
     if !unsafe { INITIALIZED } { return 0; }
     let _guard = Guard::acquire();
