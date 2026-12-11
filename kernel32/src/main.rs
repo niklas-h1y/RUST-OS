@@ -897,6 +897,23 @@ pub unsafe extern "C" fn memset(destination: *mut core::ffi::c_void, value: i32,
 }
 
 
+
+/// Freestanding memory-copy primitive required by LLVM's i686 lowering.
+#[no_mangle]
+pub unsafe extern "C" fn memcpy(
+    destination: *mut core::ffi::c_void,
+    source: *const core::ffi::c_void,
+    count: usize,
+) -> *mut core::ffi::c_void {
+    let dst = destination.cast::<u8>();
+    let src = source.cast::<u8>();
+    for index in 0..count {
+        let byte = unsafe { core::ptr::read_volatile(src.add(index)) };
+        unsafe { core::ptr::write_volatile(dst.add(index), byte); }
+    }
+    destination
+}
+
 /// Freestanding comparison primitive required by LLVM's i686 lowering.
 #[no_mangle]
 pub unsafe extern "C" fn bcmp(left: *const u8, right: *const u8, count: usize) -> i32 {
