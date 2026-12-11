@@ -17,6 +17,9 @@ use core::panic::PanicInfo;
 use core::alloc::{GlobalAlloc, Layout};
 use rust_os_boot_core::BootInfo;
 
+// Keep the shared process ABI linked into each independent architecture kernel.
+const _: u8 = rust_os_process_abi::SYSCALL_VECTOR;
+
 #[global_allocator]
 static GLOBAL_ALLOCATOR: heap::PageHeap = heap::PageHeap;
 
